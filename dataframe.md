@@ -446,5 +446,1087 @@ filepath.parent.mkdir(parents=True, exist_ok=True)
 df.to_csv(filepath)
 ```
 
+## Временные ряды и работа с датами в pandas 
+```python
+import datetime
+import numpy as np
+import pandas as pd
+```
+Концепция | Скалярный класс| Класс массива/индекса | Тип данных pandas | Основной способ создания
+|--|--|--|--|--|
+Момент времени (Date times) | Timestamp,DatetimeIndex | "datetime64[us] / datetime64[us, tz]"| "to_datetime, date_range"
+Длительность (Time deltas) | Timedelta | TimedeltaIndex | timedelta64[us] | "to_timedelta, timedelta_range"
+Интервал / период (Time spans) | Period,PeriodIndex | period[freq] | "Period, period_range"
+Календарное смещение (Date offsets) | DateOffset | — | object (в Series) | DateOffset
+
+* Разрешение по умолчанию — микросекунды (`'us'`), также поддерживаются `'s'`, `'ms'` и `'ns'`; переключение выполняется через `as_unit()`.
+* Отсутствующее время обозначается как `pd.NaT` (работает как `np.nan: pd.NaT == pd.NaT` возвращает `False`).
+* Время можно хранить как в индексе `Series/DataFrame` (стандартный подход для временных рядов), так и как обычный столбец данных.
+```python
+friday = pd.Timestamp("2018-01-05")
+friday.day_name()
+# 'Friday'
+
+(friday + pd.Timedelta("1 day")).day_name()
+# 'Saturday'
+
+# Прибавить 1 рабочий день (пятница -> понедельник)
+(friday + pd.offsets.BDay()).day_name()
+# 'Monday'
+
+pd.NaT == pd.NaT
+# False
+```
+`Timestamp` **vs** `Period`
+* `Timestamp` / `DatetimeIndex` — конкретные точки во времени.
+* `Period` / `PeriodIndex` — регулярные интервалы времени с привязанной частотой (`'M'`, `'D'` и т. д.). Список `Timestamp` автоматически становится `DatetimeIndex`, список `Period` — `PeriodIndex`.
+```python
+pd.Timestamp("2012-05-01")
+# Timestamp('2012-05-01 00:00:00')
+
+pd.Period("2011-01")
+# Period('2011-01', 'M')
+
+ts = pd.Series(np.random.randn(3), [pd.Period("2012-01"), pd.Period("2012-02"), pd.Period("2012-03")])
+ts.index
+# PeriodIndex(['2012-01', '2012-02', '2012-03'], dtype='period[M]')
+```
+
+### Преобразование в даты (`to_datetime`)
+
+* Для `Series` возвращает `Series`, для списка/массива — `DatetimeIndex`, для одной строки — `Timestamp`.
+* `dayfirst=True` включает европейский формат «день-месяц-год», но не строго: если дата не парсится так, pandas разберёт её как `dayfirst=False` с предупреждением.
+* `format` ускоряет парсинг и задаёт точный шаблон (`"%d-%m-%Y %H:%M"`).
+* `errors='coerce'` заменяет нераспознанные строки на `NaT` вместо выброса `ValueError` (`errors='raise'` по умолчанию).
+* Можно собрать дату из столбцов `DataFrame` с именами `year`, `month`, `day` (обязательные) и `hour`, `minute`, `second`, `millisecond`, `microsecond`, `nanosecond` (опциональные).
+* Начиная с `pandas 3.0.0` строки парсятся в разрешение `'us'`, и только при наличии наносекунд в строке — в `'ns'`.
+```python
+pd.to_datetime(pd.Series(["Jul 31, 2009", "Jan 10, 2010", None]))
+# 0   2009-07-31
+# 1   2010-01-10
+# 2          NaT
+# dtype: datetime64[us]
+
+pd.to_datetime(["04-01-2012 10:00"], dayfirst=True)
+# DatetimeIndex(['2012-01-04 10:00:00'], dtype='datetime64[us]', freq=None)
+
+pd.to_datetime("12-11-2010 00:00", format="%d-%m-%Y %H:%M")
+# Timestamp('2010-11-12 00:00:00')
+
+pd.to_datetime(["2009/07/31", "asd"], errors="coerce")
+# DatetimeIndex(['2009-07-31', 'NaT'], dtype='datetime64[us]', freq=None)
+
+df = pd.DataFrame({"year": [2015, 2016], "month": [2, 3], "day": [4, 5]})
+pd.to_datetime(df)
+# 0   2015-02-04
+# 1   2016-03-05
+# dtype: datetime64[us]
+```
+### Unix-время (Epoch) и `origin`
+* При конвертации чисел через `to_datetime` по умолчанию используется `unit='ns'` и точка отсчёта `origin='unix'` (1970-01-01). Для других единиц укажите `unit='s'`, `'ms'` и т. д., а для другой начальной даты — `origin`.
+* Числа `float` имеют точность около 15 значащих цифр, поэтому при переводе в высокие разрешения возможны погрешности округления — для точных меток лучше использовать int64.
+* Передавать tz напрямую вместе с epoch нельзя (`ValueError`): сначала создайте наивную метку, затем вызовите `.tz_localize(...)`.
+* Обратный перевод в Unix-секунды надёжнее всего делать через вычитание `pd.Timestamp`("1970-01-01") и целочисленное деление на `pd.Timedelta("1s")`, либо через `.as_unit("s").astype(np.int64)`.
+```python
+pd.to_datetime([1349720105, 1349806505], unit="s")
+# DatetimeIndex(['2012-10-08 18:15:05', '2012-10-09 18:15:05'], dtype='datetime64[us]', freq=None)
+
+pd.to_datetime([1, 2, 3], unit="D", origin=pd.Timestamp("1960-01-01"))
+# DatetimeIndex(['1960-01-02', '1960-01-03', '1960-01-04'], dtype='datetime64[us]', freq=None)
+
+stamps = pd.date_range("2012-10-08 18:15:05", periods=2, freq="D")
+(stamps - pd.Timestamp("1970-01-01")) // pd.Timedelta("1s")
+# Index([1349720105, 1349806505], dtype='int64')
+```
+
+### Генерация диапазонов, часовые пояса и ресемплинг
+* `date_range()` (по умолчанию частота 'D' — календарные дни) и `bdate_range()` (по умолчанию `'B'` — рабочие дни) строят регулярные `DatetimeIndex` по комбинациям `start`, `end`, `periods` и `freq` (границы включительные).
+* Для пользовательских рабочих графиков в `bdate_range()` используют `freq='C'` (или `'CBMS'`) вместе с параметрами `weekmask` и `holidays`.
+* Часовые пояса: `tz_localize("UTC")` назначает пояс наивным датам, `tz_convert`("US/Pacific") переводит в другой пояс.
+* Ресемплинг: `ts.resample("2h").mean()` агрегирует ряд на новую частоту.
+```python
+dti = pd.date_range("2018-01-01", periods=3, freq="h").tz_localize("UTC")
+dti.tz_convert("US/Pacific")
+# DatetimeIndex(['2017-12-31 16:00:00-08:00', '2017-12-31 17:00:00-08:00',
+#                '2017-12-31 18:00:00-08:00'],
+#               dtype='datetime64[us, US/Pacific]', freq='h')
+
+idx = pd.date_range("2018-01-01", periods=5, freq="h")
+ts = pd.Series(range(len(idx)), index=idx)
+ts.resample("2h").mean()
+# 2018-01-01 00:00:00    0.5
+# 2018-01-01 02:00:00    2.5
+# 2018-01-01 04:00:00    4.0
+# Freq: 2h, dtype: float64
+
+pd.bdate_range(
+    "2011-01-01", "2011-01-15",
+    freq="C", weekmask="Mon Wed Fri", holidays=[datetime.datetime(2011, 1, 5)]
+)
+# DatetimeIndex(['2011-01-03', '2011-01-07', '2011-01-10', '2011-01-12',
+#                '2011-01-14'],
+#               dtype='datetime64[us]', freq='C')
+```
+### Частичная строковая индексация (Partial string indexing)
+
+Строки, распознаваемые как даты (включая сокращения до года '2011' или года-месяца '2011-6'), можно передавать для выборки и срезов. Поскольку это индексация по меткам, обе границы среза включаются, включая все временные отметки внутри конечного дня или месяца. Часовые пояса (UTC-смещения) также учитываются.
+
+* Важно: выбор строк в `DataFrame` по одной строке даты через `df['2013']` больше не поддерживается — используйте `df.loc['2013']` (для срезов `df['2013-1':'2013-2'] работает`).
+* Срез vs точное совпадение: если переданная строка грубее разрешения индекса (`index.resolution`), возвращается срез (`Series/DataFrame`); если точность совпадает или выше — конкретный элемент (скаляр/строка). Минимальное разрешение `DatetimeIndex` — `'day'`.
+```python
+ts["2011-6"]
+# 2011-06-30    1.071804
+# Freq: BME, dtype: float64
+
+# Для DataFrame по одной метке даты — только через .loc
+dft.loc["2013"]
+
+# Срез включает весь последний день месяца до 23:59:00
+dft["2013-1":"2013-2"]
+
+# В MultiIndex используется .loc или pd.IndexSlice
+dft2.loc["2013-01-05"]
+dft2.loc[pd.IndexSlice[:, "2013-01-05"], :]
+```
+### Точная индексация, полуоткрытые интервалы, время суток и `truncate`
+
+* Объекты `datetime` / `Timestamp` задают точное время (неуказанные часы/минуты считаются 00:00:00), срез по-прежнему включает обе границы.
+* Невключающие срезы (например, t1<t<t2) строят через булеву маску или через index.get_slice_bound(..., side="right" / "left") в паре с `.iloc[lo:hi]` (быстрее на больших рядах).
+* `at_time()` и `between_time()` выбирают записи по времени суток независимо от даты (у `between_time` параметр `inclusive` управляет включением границ: `'both'`, `'left'`, `'right'`, `'neither'`).
+* `truncate(before=..., after=...)` обрезает ряд, подставляя нули в неуказанные компоненты даты (в отличие от строкового среза, который захватывает весь период). Сложная выборочная индексация `(iloc[[0, 2, 6]])` сохраняет `DatetimeIndex`, но сбрасывает `freq` в `None`
+```python
+# Невключающий срез на отсортированном индексе
+lo = ts_example.index.get_slice_bound("2000-01-02", "right")
+hi = ts_example.index.get_slice_bound("2000-01-04", "left")
+ts_example.iloc[lo:hi]
+# 2000-01-03    2
+# Freq: D, dtype: int64
+
+# Выборка по времени суток
+ts_time.at_time("12:00")
+ts_time.between_time("00:00", "12:00", inclusive="left")
+
+# truncate трактует "2011-12" как 2011-12-01 00:00:00
+ts2.truncate(before="2011-11", after="2011-12")
+```
+### Компоненты даты и времени
+
+У `Timestamp`, `DatetimeIndex` и через аксессор `.dt` у `Series` доступны свойства:
+
+* **Части даты/времени:** year, month, day, hour, minute, second, microsecond, nanosecond, date, time, timetz.
+* **Календарные свойства:** dayofyear (day_of_year), dayofweek (day_of_week, weekday, где понедельник = 0, воскресенье = 6), quarter, days_in_month, is_leap_year.
+* **Границы периодов:** is_month_start / is_month_end, is_quarter_start / is_quarter_end, is_year_start / is_year_end.
+* **Неделя года (ISO 8601):** idx.isocalendar() или s.dt.isocalendar() (возвращает year, week, day).
+
+### Объекты `DateOffset`
+
+`DateOffset` задаёт относительный календарный сдвиг (в отличие от `Timedelta`, который прибавляет строго фиксированное число секунд — это заметно при переводе часов на летнее/зимнее время). Смещения от часа и меньше (`Hour`, `Minute`, `Second` и т. д.) ведут себя как `Timedelta`.
+
+**Основные классы и строковые псевдонимы (`freq`)**
+
+Класс DateOffset | Псевдоним | Описание
+|--|--|--|
+Day / BDay (BusinessDay) / CDay | 'D' / 'B' / 'C' | Календарный / рабочий / кастомный рабочий день
+Week / WeekOfMonth / LastWeekOfMonth | 'W' / 'WOM' / 'LWOM' | Неделя / N-й день недели месяца
+MonthEnd / MonthBegin | 'ME' / 'MS' | Конец / начало календарного месяца
+BMonthEnd / BMonthBegin | 'BME' / 'BMS' | Конец / начало рабочего месяца
+CBMonthEnd / CBMonthBegin | 'CBME' / 'CBMS' | Конец / начало кастомного рабочего месяца
+SemiMonthEnd / SemiMonthBegin | 'SME' / 'SMS' | 15-е число и конец / начало месяца
+QuarterEnd / QuarterBegin (BQuarter*) | 'QE' / 'QS' ('BQE' / 'BQS') | Конец / начало квартала (календарного / рабочего)
+HalfYearEnd / HalfYearBegin (BHalfYear*) | 'HYE' / 'HYS' ('BHYE' / 'BHYS') | Конец / начало полугодия
+YearEnd / YearBegin (BYear*) | 'YE' / 'YS' ('BYE' / 'BYS') | Конец / начало года
+FY5253 / FY5253Quarter / Easter | 'RE' / 'REQ' / — | Розничный год/квартал (52–53 недели) / Пасха
+BusinessHour / CustomBusinessHour | 'bh' / 'cbh' | Рабочий / кастомный рабочий час
+Hour / Minute / Second / Milli / Micro / Nano | 'h' / 'min' / 's' / 'ms' / 'us' / 'ns' | Фиксированные единицы времени
+
+### Методы и параметризация смещений
+
+* `rollforward(ts)` и `rollback(ts)` сдвигают дату вперёд или назад к ближайшей допустимой точке смещения, если дата ещё не попадает на неё (проверить можно через `is_on_offset(ts))`. Прибавление/вычитание (`ts + offset`, `ts - offset`) сдвигает дату безусловно.
+* `normalize()` (или параметр `normalize=True`) сбрасывает время до `00:00:00`.
+* Смещения можно параметризовать (например, `Week(weekday=4)`, `YearEnd(month=6)`) и применять к `Series` и `DatetimeIndex целиком` (некоторые сложные смещения вроде BQuarterEnd не векторизованы и выдают PerformanceWarning).
+```python
+# Перевод часов (Европа/Хельсинки): Timedelta прибавляет 24 ч, DateOffset — 1 календарный день
+ts = pd.Timestamp("2016-10-30 00:00:00", tz="Europe/Helsinki")
+ts + pd.Timedelta(days=1)
+# Timestamp('2016-10-30 23:00:00+0200', tz='Europe/Helsinki')
+ts + pd.DateOffset(days=1)
+# Timestamp('2016-10-31 00:00:00+0200', tz='Europe/Helsinki')
+
+# Условный сдвиг (rollforward) vs безусловный (-)
+ts_end = pd.Timestamp("2021-07-30")
+offset = pd.offsets.BMonthEnd()
+offset.rollforward(ts_end)
+# Timestamp('2021-07-30 00:00:00')
+ts_end - offset
+# Timestamp('2021-06-30 00:00:00')
+
+# Сброс времени на полночь
+(pd.Timestamp("2014-01-01 09:00") + pd.offsets.Day()).normalize()
+# Timestamp('2014-01-02 00:00:00')
+```
+### Кастомные рабочие дни и рабочие часы
+
+* `CustomBusinessDay` (`CDay`, `'C'`) и `CustomBusinessMonthBegin/End` позволяют задать свои выходные через weekmask (например, "Sun Mon Tue Wed Thu") и список праздников через holidays или готовый календарь (USFederalHolidayCalendar).
+* `BusinessHour` (`'bh'`) по умолчанию считает рабочим временем `09:00–17:00` с понедельника по пятницу; при выходе за конец дня остаток часов переносится на следующий рабочий день. Поддерживает ночные смены (`start="17:00"`, `end="09:00"`).
+* `CustomBusinessHour` (`'cbh'`) объединяет логику `BusinessHour` и `CustomBusinessDay` (учитывает `weekmask`, `holidays` и `calendar`).
+```python
+from pandas.tseries.holiday import USFederalHolidayCalendar
+
+bday_us = pd.offsets.CustomBusinessDay(calendar=USFederalHolidayCalendar())
+datetime.datetime(2014, 1, 17) + bday_us
+# Timestamp('2014-01-21 00:00:00')
+
+bh = pd.offsets.BusinessHour()
+pd.Timestamp("2014-08-01 16:30") + bh
+# Timestamp('2014-08-04 09:30:00')
+
+bhour_mon = pd.offsets.CustomBusinessHour(start="10:00", weekmask="Tue Wed Thu Fri")
+datetime.datetime(2014, 1, 17, 15) + bhour_mon * 2
+# Timestamp('2014-01-21 10:00:00')
+```
+# Псевдонимы смещений, календари праздников и методы временных рядов в pandas 
+
+```python
+import datetime
+import numpy as np
+import pandas as pd
+
+```
+
+---
+
+## Псевдонимы смещений (Offset aliases) и периодов (Period aliases)
+
+Строковые псевдонимы часто взаимозаменяемы с экземплярами `DateOffset` в функциях вроде `date_range()` и `bdate_range()`. Их можно комбинировать (например, `"2h20min"` или `"1D10us"`). Для нефиксированных календарных шагов вроде «ровно 1 год от произвольной даты» используют `pd.DateOffset(years=1)`.
+
+### Основные псевдонимы смещений (Offset aliases)
+
+| Псевдоним | Описание |
+| --- | --- |
+| `'B'` / `'C'` | Рабочий день / кастомный рабочий день |
+| `'D'` | Календарный день |
+| `'W'` | Еженедельно (по умолчанию окончание в воскресенье, т. е. `'W-SUN'`) |
+| `'ME'` / `'SME'` / `'BME'` / `'CBME'` | Конец месяца / полумесяца (15-е и конец) / рабочий конец / кастомный рабочий конец |
+| `'MS'` / `'SMS'` / `'BMS'` / `'CBMS'` | Начало месяца / полумесяца (1-е и 15-е) / рабочее начало / кастомное рабочее начало |
+| `'QE'` / `'BQE'` / `'QS'` / `'BQS'` | Конец / начало квартала (обычного / рабочего) |
+| `'YE'` / `'BYE'` / `'YS'` / `'BYS'` | Конец / начало года (обычного / рабочего) |
+| `'h'` / `'bh'` / `'cbh'` | Час / рабочий час / кастомный рабочий час |
+| `'min'` / `'s'` / `'ms'` / `'us'` / `'ns'` | Минута, секунда, миллисекунда, микросекунда, наносекунда |
+
+### Псевдонимы периодов (Period aliases)
+
+`'B'`, `'D'`, `'W'` (по умолчанию `'W-SUN'`), `'M'` (месячный), `'Q'` (квартальный), `'Y'` (годовой), `'h'`, `'min'`, `'s'`, `'ms'`, `'us'`, `'ns'`.
+
+### Якорные смещения (Anchored offsets) и правила сдвига
+
+Якорные псевдонимы позволяют задать день недели (`W-SUN` .. `W-SAT`) или месяц окончания/начала года для квартальных и годовых частот: `(B)QE-JAN` .. `(B)QE-DEC`, `(B)QS-JAN` .. `(B)QS-DEC`, `(B)YE-JAN` .. `(B)YE-DEC`, `(B)YS-JAN` .. `(B)YS-DEC`.
+
+* В `date_range()` / `bdate_range()` возвращаются только метки внутри интервала `[start_date, end_date]`. Если `start_date` не попадает на частоту, старт сдвигается вперёд до следующей допустимой точки; если `end_date` — назад до предыдущей.
+* **Правила сдвига для якорных смещений (`MonthBegin`, `MonthEnd`, `WeekEnd` и др.):**
+* `n != 0`, дата **не** на якоре: сначала привязывается к следующему/предыдущему якорю, затем делает еще `|n| - 1` шагов вперед или назад.
+* `n != 0`, дата **на** якоре: делает ровно `|n|` шагов вперед или назад.
+* `n == 0`: на якоре остаётся на месте, вне якоря сдвигается вперёд до следующего якоря.
 
 
+
+```python
+# Старт 2020-01-06 не совпадает с началом месяца 'MS', поэтому первый элемент — 2020-02-01
+pd.date_range("2020-01-06", "2020-04-03", freq="MS")
+# DatetimeIndex(['2020-02-01', '2020-03-01', '2020-04-01'], dtype='datetime64[us]', freq='MS')
+
+# Комбинированные смещения
+pd.date_range("2011-01-01", periods=4, freq="2h20min")
+# DatetimeIndex(['2011-01-01 00:00:00', '2011-01-01 02:20:00',
+#                '2011-01-01 04:40:00', '2011-01-01 07:00:00'],
+#               dtype='datetime64[us]', freq='140min')
+
+# Якорное смещение при n=0 вне якоря
+pd.Timestamp("2014-01-02") + pd.offsets.MonthBegin(n=0)
+# Timestamp('2014-02-01 00:00:00')
+
+```
+
+---
+
+## Праздники и календари праздников (`holiday`)
+
+`AbstractHolidayCalendar` задаёт правила праздников (`Holiday`) и диапазон генерации (`start_date` и `end_date`, по умолчанию `1970-01-01` .. `2200-12-31`; при изменении на классе затрагивают все подклассы).
+
+* **Правила переноса праздников с выходных (`observance`):** `next_workday`, `previous_workday`, `nearest_workday` (сб -> пт, вс -> пн), `before_nearest_workday`, `after_nearest_workday`, `sunday_to_monday`, `next_monday_or_tuesday`, `previous_friday`, `next_monday`, `weekend_to_monday`.
+* `get_calendar("ИмяКласса")` возвращает экземпляр импортированного класса календаря, а `HolidayCalendarFactory` объединяет календари и правила.
+
+```python
+from pandas.tseries.holiday import (
+    AbstractHolidayCalendar,
+    Holiday,
+    HolidayCalendarFactory,
+    MO,
+    USFederalHolidayCalendar,
+    USLaborDay,
+    USMemorialDay,
+    get_calendar,
+    nearest_workday,
+)
+
+class ExampleCalendar(AbstractHolidayCalendar):
+    rules = [
+        USMemorialDay,
+        Holiday("July 4th", month=7, day=4, observance=nearest_workday),
+        Holiday("Columbus Day", month=10, day=1, offset=pd.DateOffset(weekday=MO(2))),
+    ]
+
+cal = get_calendar("ExampleCalendar")
+new_cal = HolidayCalendarFactory("NewExampleCalendar", cal, USLaborDay)
+offset = pd.offsets.CustomBusinessDay(calendar=cal)
+datetime.datetime(2012, 7, 3) + offset
+# Timestamp('2012-07-05 00:00:00')
+
+```
+
+---
+
+## Методы объектов для временных рядов
+
+### Сдвиг (`shift`) и смена частоты (`asfreq`)
+
+* `ts.shift(1)` (без `freq`) сдвигает значения относительно индекса, добавляя `NaN` в начале/конце.
+* `ts.shift(5, freq="D")` (с `freq`) сдвигает сами метки в индексе без выравнивания значений и без появления лидирующих `NaN`.
+* `ts.asfreq(freq, method=...)` переводит ряд на новую частоту (для `DatetimeIndex` — удобная обёртка над `reindex`), опционально заполняя пропуски (например, `method="pad"`). Перевод в нативные `datetime.datetime` — через `.to_pydatetime()`.
+
+```python
+rng = pd.date_range("2012-01-01", periods=3, freq="D")
+ts = pd.Series([0, 1, 2], index=rng)
+ts.shift(5, freq="D")
+# 2012-01-06    0
+# 2012-01-07    1
+# 2012-01-08    2
+# Freq: D, dtype: int64
+
+dr = pd.date_range("1/1/2010", periods=3, freq=3 * pd.offsets.BDay())
+s_b = pd.Series([1.0, 2.0, 3.0], index=dr)
+s_b.asfreq(pd.offsets.BDay(), method="pad")
+# 2010-01-01    1.0
+# 2010-01-04    1.0
+# 2010-01-05    1.0
+# 2010-01-06    2.0
+# 2010-01-07    2.0
+# 2010-01-08    2.0
+# 2010-01-11    3.0
+# Freq: B, dtype: float64
+
+```
+
+### Ресемплинг (`resample`), агрегация и `origin`
+
+`resample()` работает как группировка по времени с последующей агрегацией (`sum`, `mean`, `std`, `sem`, `max`, `min`, `median`, `first`, `last`, `ohlc`, `agg(...)`) либо итерацией по группам `(name, group)`. Для `DataFrame` можно указать столбец через `on=...` или уровень `MultiIndex` через `level=...`, а также управлять `axis`, `kind` (`'timestamp'` / `'period'`) и `convention` (`'start'` / `'end'`).
+
+* **Границы интервалов (`closed` и `label`):** по умолчанию для большинства частот оба параметра равны `'left'`, а для `'ME'`, `'YE'`, `'QE'`, `'BME'`, `'BYE'`, `'BQE'` и `'W'` — `'right'`. Будьте внимательны с `'B'`: при `closed='left', label='left'` данные воскресенья могут попасть в пятницу; чтобы сдвинуть их на понедельник, используйте `closed='right', label='right'`.
+* **Апсемплинг и разреженные ряды:** при переходе к более частым интервалам (`"250ms"`) пропуски заполняют через `.ffill()` (с параметром `limit=...`) или `.asfreq()`. На очень разреженных рядах `resample` создаёт много пустых корзин — чтобы считать только непустые группы, можно группировать через `groupby(...)` с функцией округления метки.
+* **Начало корзин (`origin`):** по умолчанию `'start_day'` (начало дня первой точки). `'epoch'` фиксирует сетку относительно `1970-01-01` (результат на пересекающемся отрезке не зависит от точки старта ряда); также можно задать произвольный `Timestamp` или смещение `Timedelta`.
+
+```python
+rng = pd.date_range("1/1/2012", periods=100, freq="s")
+ts_sec = pd.Series(np.arange(100), index=rng)
+ts_sec.resample("5min").ohlc()
+#             open  high  low  close
+# 2012-01-01     0    99    0     99
+
+# Апсемплинг с ограничением заполнения вперед
+ts_sec[:2].resample("250ms").ffill(limit=2)
+# 2012-01-01 00:00:00.000    0.0
+# 2012-01-01 00:00:00.250    0.0
+# 2012-01-01 00:00:00.500    0.0
+# 2012-01-01 00:00:00.750    NaN
+# 2012-01-01 00:00:01.000    1.0
+# Freq: 250ms, dtype: float64
+
+# Фиксация сетки интервалов по эпохе
+ts_sec.resample("17min", origin="epoch").sum().head(2)
+# 2011-12-31 23:52:00    0
+# 2012-01-01 00:09:00    0
+# Freq: 17min, dtype: int64
+
+```
+# Дополнение к ресемплингу, периоды (`Period`) и часовые пояса 
+
+```python
+import datetime
+import dateutil
+import numpy as np
+import pandas as pd
+from zoneinfo import ZoneInfo
+
+```
+
+---
+
+## Сдвиг границ и обратный ресемплинг (`origin`, `offset`, `end`, `end_day`)
+
+* Параметр `origin='start'` задаёт точкой отсчёта первую метку ряда, а `offset` добавляет смещение к точке отсчёта по умолчанию (`start_day`).
+* Обратный ресемплинг фиксирует правую границу интервалов (`closed='right'` по умолчанию):
+* `origin='end'` считает результат от `текущая метка - freq` до `текущая метка` включительно справа.
+* `origin='end_day'` берёт за точку отсчёта верхнюю полночь максимальной метки (`rng.max().ceil('D')`) и выстраивает сетку назад с шагом `freq`.
+
+
+
+```python
+start, end = "2000-10-01 23:30:00", "2000-10-02 00:30:00"
+rng = pd.date_range(start, end, freq="7min")
+ts = pd.Series(np.arange(len(rng)) * 3, index=rng)
+
+ts.resample("17min", origin="start").sum()
+# 2000-10-01 23:30:00     9
+# 2000-10-01 23:47:00    21
+# 2000-10-02 00:04:00    54
+# 2000-10-02 00:21:00    24
+# Freq: 17min, dtype: int64
+
+ts.resample("17min", origin="end").sum()
+# 2000-10-01 23:35:00     0
+# 2000-10-01 23:52:00    18
+# 2000-10-02 00:09:00    27
+# 2000-10-02 00:26:00    63
+# Freq: 17min, dtype: int64
+
+ts.resample("17min", origin="end_day").sum()
+# 2000-10-01 23:38:00     3
+# 2000-10-01 23:55:00    15
+# 2000-10-02 00:12:00    45
+# 2000-10-02 00:29:00    45
+# Freq: 17min, dtype: int64
+
+```
+
+---
+
+## Временные интервалы: `Period`, `PeriodIndex` и `period[freq]`
+
+`Period` обозначает интервал времени заданной длительности (`freq` не может быть отрицательным, например `"-3D"` вызовет ошибку). Последовательность интервалов собирается в `PeriodIndex` через `pd.period_range()` или `pd.PeriodIndex()`.
+
+* **Арифметика:** прибавление/вычитание целого числа сдвигает период на это число шагов его собственной частоты; операции между `Period` с разной частотой запрещены. Для частот от дня и мельче (`D`, `h`, `min`, `s`, `ms`, `us`, `ns`) допустимо сложение с совместимыми смещениями/дельтой, иначе — `IncompatibleFrequency` (`ValueError`). Разность двух `Period` одной частоты возвращает объект кратного смещения.
+* **Тип `period[freq]` и конвертация:** `pi.astype("period[D]")` меняет частоту периода (аналог `.asfreq(how=...)` с режимами `'start'`/`'s'` и `'end'`/`'e'`). При переводе в «надпериод» (например, месяц в год `Y-NOV`) период относится к тому году, в который попадает его конец. Перевод между временными метками и периодами: `.to_period()` и `.to_timestamp(how=...)`.
+* **Частичная строковая индексация:** работает на `PeriodIndex` аналогично `DatetimeIndex` (включая немонотонные индексы и включение обеих границ среза).
+* **Даты вне лимитов `Timestamp`:** `PeriodIndex` и `Series` с `Period` позволяют работать с датами за пределами диапазона `Timestamp` (например, 1215–1381 гг. или 9999 год).
+
+```python
+p = pd.Period("2014-07-01 09:00", freq="h")
+p + datetime.timedelta(minutes=120)
+# Period('2014-07-01 11:00', 'h')
+
+prng = pd.period_range("1/1/2011", "1/1/2012", freq="M")
+ps = pd.Series(np.arange(len(prng)), prng)
+ps["2011-10":"2011-12"]
+# 2011-10     9
+# 2011-11    10
+# 2011-12    11
+# Freq: M, dtype: int64
+
+p_q = pd.Period("2012Q1", freq="Q-DEC")
+p_q.asfreq("D", "e")
+# Period('2012-03-31', 'D')
+
+s_num = pd.Series([20121231, 20141130, 99991231])
+span = pd.PeriodIndex(
+    s_num.apply(lambda x: pd.Period(year=x // 10000, month=x // 100 % 100, day=x % 100, freq="D"))
+)
+span
+# PeriodIndex(['2012-12-31', '2014-11-30', '9999-12-31'], dtype='period[D]')
+
+```
+
+---
+
+## Часовые пояса, `fold` и переходы на летнее/зимнее время (DST)
+
+* По умолчанию объекты `DatetimeIndex` и `Series` не привязаны к часовому поясу (`tz is None`, тип `datetime64[us]`); при наличии пояса тип имеет вид `datetime64[us, tz]`.
+* Поддерживаются строки базы Olson (по умолчанию возвращают `zoneinfo.ZoneInfo`; префикс `dateutil/` — `dateutil`), а также объекты `ZoneInfo`, `dateutil.tz` (для UTC в `dateutil` используется `dateutil.tz.tzutc()`) и `datetime.timezone`.
+* **Локализация и конвертация:** `tz_localize(tz)` задаёт пояс «наивным» меткам, `tz_convert(tz)` переводит уже привязанные к поясу метки в другой пояс. Внутри pandas хранит метки в UTC: значения с одинаковым моментом в UTC считаются равными даже в разных поясах, а операции между рядами в разных поясах выравниваются по UTC и возвращают результат в UTC.
+* **Снятие пояса:** `tz_localize(None)` убирает пояс, оставляя локальное отображение времени; `tz_convert(None)` сначала переводит в UTC и затем убирает пояс.
+* **Параметр `fold`:** при создании `Timestamp` или `datetime` из компонентов с `zoneinfo`/`dateutil` указывает, какое из двух одинаковых локальных времён при переводе часов назад имеется в виду: `fold=0` (первое) или `fold=1` (второе).
+* **Неоднозначное время (`ambiguous`) при локализации** (перевод часов назад): `'raise'` (по умолчанию), `'infer'`, `'NaT'` или булев вектор (`True` — летнее время DST, `False` — стандартное).
+* **Несуществующее время (`nonexistent`) при локализации** (перевод часов вперёд): `'raise'` (по умолчанию), `'NaT'`, `'shift_forward'`, `'shift_backward'` или объект `Timedelta`.
+
+```python
+rng_zi = pd.date_range("3/6/2012 00:00", periods=3, freq="D", tz="Europe/London")
+rng_zi.tz_convert("US/Eastern")
+# DatetimeIndex(['2012-03-05 19:00:00-05:00', '2012-03-06 19:00:00-05:00',
+#                '2012-03-07 19:00:00-05:00'],
+#               dtype='datetime64[us, US/Eastern]', freq=None)
+
+pd.Timestamp(
+    year=2019, month=10, day=27, hour=1, minute=30,
+    tz="dateutil/Europe/London", fold=1,
+)
+# Timestamp('2019-10-27 01:30:00+0000', tz='dateutil//usr/share/zoneinfo/Europe/London')
+
+rng_hourly = pd.DatetimeIndex(
+    ["11/06/2011 00:00", "11/06/2011 01:00", "11/06/2011 01:00", "11/06/2011 02:00"]
+)
+rng_hourly.tz_localize("US/Eastern", ambiguous="infer")
+# DatetimeIndex(['2011-11-06 00:00:00-04:00', '2011-11-06 01:00:00-04:00',
+#                '2011-11-06 01:00:00-05:00', '2011-11-06 02:00:00-05:00'],
+#               dtype='datetime64[us, US/Eastern]', freq=None)
+
+dti_dst = pd.date_range(start="2015-03-29 02:30:00", periods=2, freq="h")
+dti_dst.tz_localize("Europe/Warsaw", nonexistent="shift_forward")
+# DatetimeIndex(['2015-03-29 03:00:00+02:00', '2015-03-29 03:30:00+02:00'],
+#               dtype='datetime64[us, Europe/Warsaw]', freq=None)
+
+```
+# Часовые пояса в `Series` и `to_numpy()`
+
+У `Series` с часовым поясом тип данных выглядит как `datetime64[us, tz]`. Управлять поясом можно через аксессор `.dt` (`dt.tz_localize()`, `dt.tz_convert()`) или через `.astype("datetime64[us, другой_пояс]")`.
+
+```python
+import pandas as pd
+
+s_naive = pd.Series(pd.date_range("20130101", periods=3))
+s_aware = pd.Series(pd.date_range("20130101", periods=3, tz="US/Eastern"))
+
+s_naive.dt.tz_localize("UTC").dt.tz_convert("US/Eastern")
+# 0   2012-12-31 19:00:00-05:00
+# 1   2013-01-01 19:00:00-05:00
+# 2   2013-01-02 19:00:00-05:00
+# dtype: datetime64[us, US/Eastern]
+
+s_aware.astype("datetime64[us, CET]")
+# 0   2013-01-01 06:00:00+01:00
+# 1   2013-01-02 06:00:00+01:00
+# 2   2013-01-03 06:00:00+01:00
+# dtype: datetime64[us, CET]
+
+```
+
+---
+
+## Особенности `Series.to_numpy()` с часовыми поясами
+
+NumPy не поддерживает часовые пояса на уровне `datetime64`, поэтому:
+
+* Для **наивного** `Series` `to_numpy()` возвращает нативный массив `dtype='datetime64[us]'`.
+* Для `Series` **с часовым поясом** `s_aware.to_numpy()` по умолчанию возвращает медленный массив объектов `dtype=object` из `Timestamp` (он тратит больше памяти и работает медленнее).
+* `s_aware.to_numpy(dtype="datetime64[us]")` переводит значения в **UTC**, убирает пояс и возвращает нативный массив `datetime64[us]`.
+* Явный `dtype=object` полезен, если нужно сохранить информацию о поясе для каждого элемента, например при обратной сборке в `Series`.
+
+```python
+s_aware.to_numpy()
+# array([Timestamp('2013-01-01 00:00:00-0500', tz='US/Eastern'),
+#        Timestamp('2013-01-02 00:00:00-0500', tz='US/Eastern'),
+#        Timestamp('2013-01-03 00:00:00-0500', tz='US/Eastern')],
+#       dtype=object)
+
+s_aware.to_numpy(dtype="datetime64[us]")
+# array(['2013-01-01T05:00:00.000000', '2013-01-02T05:00:00.000000',
+#        '2013-01-03T05:00:00.000000'], dtype='datetime64[us]')
+
+pd.Series(s_aware.to_numpy(dtype=object))
+# 0   2013-01-01 00:00:00-05:00
+# 1   2013-01-02 00:00:00-05:00
+# 2   2013-01-03 00:00:00-05:00
+# dtype: datetime64[us, US/Eastern]
+
+```
+# `pandas.to_datetime`
+
+Преобразует скаляр, последовательность, `Series`, `DataFrame` или словареподобный объект в объекты даты/времени pandas (`Timestamp`, `DatetimeIndex` или `Series` с `datetime64`).
+
+```python
+import datetime as dt
+import pandas as pd
+
+pd.to_datetime(["2018-10-26 12:00:00", "2018-10-26 13:00:15"])
+# DatetimeIndex(['2018-10-26 12:00:00', '2018-10-26 13:00:15'], dtype='datetime64[us]', freq=None)
+
+```
+
+---
+
+## Основные параметры
+
+### Входные данные, ошибки и порядок компонентов даты
+
+* `arg` — число, строка, `datetime`, список/кортеж/массив, `Series`, `DataFrame` или словарь. Для `DataFrame` нужны как минимум столбцы `"year"` (в 4-значном формате), `"month"`, `"day"` (допускаются единственное/множественное число и сокращения вроде `"minute"`, `"second"`, `"ms"`, `"us"`, `"ns"`).
+* `errors` (`'raise'` по умолчанию или `'coerce'`) — выбрасывать ошибку при сбое парсинга или превращать невалидные и выходящие за границы значения в `NaT`.
+* `dayfirst` (`False` по умолчанию) — нестрогий приоритет «день первым» (`"10/11/12"` -> `2012-11-10`).
+* `yearfirst` (`False` по умолчанию) — нестрогий приоритет «год первым» (`"10/11/12"` -> `2010-11-12`). Если оба флага `True`, приоритет у `yearfirst`.
+
+```python
+df = pd.DataFrame({"year": [2015, 2016], "month": [2, 3], "day": [4, 5]})
+pd.to_datetime(df)
+# 0   2015-02-04
+# 1   2016-03-05
+# dtype: datetime64[us]
+
+pd.to_datetime("invalid for Ymd", format="%Y%m%d", errors="coerce")
+# NaT
+
+```
+
+### Формат (`format`), точность совпадения (`exact`) и числа (`unit`, `origin`)
+
+* `format` — шаблон `strftime` (например, `"%d/%m/%Y"`), либо спецстроки `"ISO8601"` и `"mixed"` (индивидуальный подбор формата для элементов; лучше сочетать с `dayfirst`). В отличие от `strptime`, `"%f"` разбирает доли секунды вплоть до наносекунд; недостающие компоненты по умолчанию берутся с `1900-01-01 00:00:00`. Для `DataFrame` игнорируется; передача чисел вместе с `format` устарела с 3.1.0 (сначала приводите к строке).
+* `exact` (`True` по умолчанию) — требовать точное совпадение шаблона (`False` ищет шаблон в любом месте строки; несовместим с `'ISO8601'` и `'mixed'`).
+* `unit` и `origin` — работают **только для числовых входов** (не влияют на строковый `format` и не округляют готовые даты — для этого используют `.dt.as_unit()`, `.dt.floor()`, `.dt.normalize()`). Единицы (`unit`): `'Y'`, `'M'`, `'W'`, `'D'`, `'h'`, `'m'`, `'s'`, `'ms'`, `'us'`, `'ns'`, `'ps'`, `'fs'`, `'as'`. Начало отсчёта (`origin`): по умолчанию `'unix'` (`1970-01-01`), `'julian'` (только при `unit='D'`, отсчёт с полудня 1 января 4713 г. до н. э.), дата/`Timestamp` или числовой сдвиг от эпохи.
+* `cache` (`True` по умолчанию) — кэширует повторяющиеся значения при размере выборки от 50 элементов (может не работать/замедлять при значениях вне границ).
+
+```python
+pd.to_datetime(1490195805, unit="s")
+# Timestamp('2017-03-22 15:16:45')
+
+pd.to_datetime([1, 2, 3], unit="D", origin=pd.Timestamp("1960-01-01"))
+# DatetimeIndex(['1960-01-02', '1960-01-03', '1960-01-04'], dtype='datetime64[us]', freq=None)
+
+pd.to_datetime("2018-10-26 12:00:00.0000000011", format="%Y-%m-%d %H:%M:%S.%f")
+# Timestamp('2018-10-26 12:00:00.000000001')
+
+```
+
+### Часовые пояса (`utc`) и типы возвращаемых значений
+
+* `utc=False` по умолчанию: наивные даты остаются наивными, даты с единым смещением сохраняют смещение. Смешение наивных и часовых дат либо разных смещений (например, из-за перехода на летнее/зимнее время) вызовет `ValueError`.
+* `utc=True`: принудительно приводит к поясу `UTC` (`+00:00`) — наивные локализуются как UTC, часовые пересчитываются в UTC; решает проблему смешанных смещений и поясов.
+* **Возвращаемые типы и запасной вариант (`datetime.datetime`):** скаляр -> `Timestamp`, последовательность -> `DatetimeIndex`, `Series`/`DataFrame` -> `Series` с `datetime64` (пустые/null-значения -> `NaT`). Если элемент выходит за пределы `Timestamp.min`..`Timestamp.max` либо при `utc=False` встретились несовместимые смещения/типы, может вернуться `datetime.datetime` (в скаляре, `Index` или `Series` с `dtype=object`). Для чисел с плавающей точкой (`float`) возможна потеря точности из-за округления — для точных эпох берите `int64`.
+
+```python
+pd.to_datetime(["2018-10-26 12:00 -0530", "2018-10-26 12:00 -0500"], utc=True)
+# DatetimeIndex(['2018-10-26 17:30:00+00:00', '2018-10-26 17:00:00+00:00'],
+#               dtype='datetime64[us, UTC]', freq=None)
+
+# Если нужен Series со смешанными смещениями и dtype=object
+ser = pd.Series(["2020-10-25 02:00 +0200", "2020-10-25 04:00 +0100"])
+ser.apply(lambda x: dt.datetime.strptime(x, "%Y-%m-%d %H:%M %z"))
+# 0    2020-10-25 02:00:00+02:00
+# 1    2020-10-25 04:00:00+01:00
+# dtype: object
+
+```
+# `pandas.to_datetime`
+
+Преобразует скаляр, последовательность, `Series`, `DataFrame` или словареподобный объект в объекты даты/времени pandas (`Timestamp`, `DatetimeIndex` или `Series` с `datetime64`).
+
+```python
+import datetime as dt
+import pandas as pd
+
+pd.to_datetime(["2018-10-26 12:00:00", "2018-10-26 13:00:15"])
+# DatetimeIndex(['2018-10-26 12:00:00', '2018-10-26 13:00:15'], dtype='datetime64[us]', freq=None)
+
+```
+
+---
+
+## Основные параметры
+
+### Входные данные, ошибки и порядок компонентов даты
+
+* `arg` — число, строка, `datetime`, список/кортеж/массив, `Series`, `DataFrame` или словарь. Для `DataFrame` нужны как минимум столбцы `"year"` (в 4-значном формате), `"month"`, `"day"` (допускаются единственное/множественное число и сокращения вроде `"minute"`, `"second"`, `"ms"`, `"us"`, `"ns"`).
+* `errors` (`'raise'` по умолчанию или `'coerce'`) — выбрасывать ошибку при сбое парсинга или превращать невалидные и выходящие за границы значения в `NaT`.
+* `dayfirst` (`False` по умолчанию) — нестрогий приоритет «день первым» (`"10/11/12"` -> `2012-11-10`).
+* `yearfirst` (`False` по умолчанию) — нестрогий приоритет «год первым» (`"10/11/12"` -> `2010-11-12`). Если оба флага `True`, приоритет у `yearfirst`.
+
+```python
+df = pd.DataFrame({"year": [2015, 2016], "month": [2, 3], "day": [4, 5]})
+pd.to_datetime(df)
+# 0   2015-02-04
+# 1   2016-03-05
+# dtype: datetime64[us]
+
+pd.to_datetime("invalid for Ymd", format="%Y%m%d", errors="coerce")
+# NaT
+
+```
+
+### Формат (`format`), точность совпадения (`exact`) и числа (`unit`, `origin`)
+
+* `format` — шаблон `strftime` (например, `"%d/%m/%Y"`), либо спецстроки `"ISO8601"` и `"mixed"` (индивидуальный подбор формата для элементов; лучше сочетать с `dayfirst`). В отличие от `strptime`, `"%f"` разбирает доли секунды вплоть до наносекунд; недостающие компоненты по умолчанию берутся с `1900-01-01 00:00:00`. Для `DataFrame` игнорируется; передача чисел вместе с `format` устарела с 3.1.0 (сначала приводите к строке).
+* `exact` (`True` по умолчанию) — требовать точное совпадение шаблона (`False` ищет шаблон в любом месте строки; несовместим с `'ISO8601'` и `'mixed'`).
+* `unit` и `origin` — работают **только для числовых входов** (не влияют на строковый `format` и не округляют готовые даты — для этого используют `.dt.as_unit()`, `.dt.floor()`, `.dt.normalize()`). Единицы (`unit`): `'Y'`, `'M'`, `'W'`, `'D'`, `'h'`, `'m'`, `'s'`, `'ms'`, `'us'`, `'ns'`, `'ps'`, `'fs'`, `'as'`. Начало отсчёта (`origin`): по умолчанию `'unix'` (`1970-01-01`), `'julian'` (только при `unit='D'`, отсчёт с полудня 1 января 4713 г. до н. э.), дата/`Timestamp` или числовой сдвиг от эпохи.
+* `cache` (`True` по умолчанию) — кэширует повторяющиеся значения при размере выборки от 50 элементов (может не работать/замедлять при значениях вне границ).
+
+```python
+pd.to_datetime(1490195805, unit="s")
+# Timestamp('2017-03-22 15:16:45')
+
+pd.to_datetime([1, 2, 3], unit="D", origin=pd.Timestamp("1960-01-01"))
+# DatetimeIndex(['1960-01-02', '1960-01-03', '1960-01-04'], dtype='datetime64[us]', freq=None)
+
+pd.to_datetime("2018-10-26 12:00:00.0000000011", format="%Y-%m-%d %H:%M:%S.%f")
+# Timestamp('2018-10-26 12:00:00.000000001')
+
+```
+
+### Часовые пояса (`utc`) и типы возвращаемых значений
+
+* `utc=False` по умолчанию: наивные даты остаются наивными, даты с единым смещением сохраняют смещение. Смешение наивных и часовых дат либо разных смещений (например, из-за перехода на летнее/зимнее время) вызовет `ValueError`.
+* `utc=True`: принудительно приводит к поясу `UTC` (`+00:00`) — наивные локализуются как UTC, часовые пересчитываются в UTC; решает проблему смешанных смещений и поясов.
+* **Возвращаемые типы и запасной вариант (`datetime.datetime`):** скаляр -> `Timestamp`, последовательность -> `DatetimeIndex`, `Series`/`DataFrame` -> `Series` с `datetime64` (пустые/null-значения -> `NaT`). Если элемент выходит за пределы `Timestamp.min`..`Timestamp.max` либо при `utc=False` встретились несовместимые смещения/типы, может вернуться `datetime.datetime` (в скаляре, `Index` или `Series` с `dtype=object`). Для чисел с плавающей точкой (`float`) возможна потеря точности из-за округления — для точных эпох берите `int64`.
+
+```python
+pd.to_datetime(["2018-10-26 12:00 -0530", "2018-10-26 12:00 -0500"], utc=True)
+# DatetimeIndex(['2018-10-26 17:30:00+00:00', '2018-10-26 17:00:00+00:00'],
+#               dtype='datetime64[us, UTC]', freq=None)
+
+# Если нужен Series со смешанными смещениями и dtype=object
+ser = pd.Series(["2020-10-25 02:00 +0200", "2020-10-25 04:00 +0100"])
+ser.apply(lambda x: dt.datetime.strptime(x, "%Y-%m-%d %H:%M %z"))
+# 0    2020-10-25 02:00:00+02:00
+# 1    2020-10-25 04:00:00+01:00
+# dtype: object
+
+```
+# `pandas.cut`
+
+Разбивает одномерный массив или `Series` на дискретные интервалы (корзины), переводя непрерывные данные в категориальные.
+
+```python
+import numpy as np
+import pandas as pd
+
+pd.cut(np.array([1, 7, 5, 4, 6, 3]), 3)
+# [(0.994, 3.0], (5.0, 7.0], (3.0, 5.0], (3.0, 5.0], (5.0, 7.0], (0.994, 3.0]]
+# Categories (3, interval[float64, right]): [(0.994, 3.0] < (3.0, 5.0] < (5.0, 7.0]]
+
+```
+
+---
+
+## Параметры `pandas.cut`
+
+* `x` — одномерный массив (`ndarray`) или `Series`. Значения `NA` и элементы вне границ интервалов становятся `NA` в результате.
+* `bins` — число интервалов равной ширины (`int`, диапазон расширяется на `0.1%` с каждого края, чтобы включить минимум и максимум `x`), последовательность границ (без расширения диапазона; границы можно получить через `np.histogram_bin_edges()`) или непересекающийся `IntervalIndex` (игнорирует `right` и `labels`).
+* `right` (`True` по умолчанию) — включает ли интервал правую границу (`(1, 2], ...` при `True`; `[1, 2), ...` при `False`).
+* `labels` (`None` по умолчанию) — массив меток той же длины, что и число корзин, либо `False` для возврата целых индексов корзин (`True` вызывает ошибку; при `ordered=False` метки обязательны).
+* `retbins` (`False` по умолчанию) — возвращает кортеж `(результат, границы)`.
+* `precision` (`3` по умолчанию) — точность округления границ в подписях интервалов.
+* `include_lowest` (`False` по умолчанию) — включает ли первый интервал значение, равное левой границе первого бина (нижняя граница при этом слегка занижается; не действует при `right=False` и при `IntervalIndex`).
+* `duplicates` (`'raise'` по умолчанию) — `'raise'` или `'drop'` для неуникальных границ.
+* `ordered` (`True` по умолчанию) — делает категории упорядоченными (`False` позволяет неуникальные метки, но требует передать `labels`).
+
+---
+
+## Типы возвращаемых значений и примеры
+
+Если `retbins=True`, возвращается пара `(out, bins)`. Для `out`:
+
+* `labels=None` или последовательность меток: `Series` (с типом `category`) для входной `Series` либо `Categorical` для прочих входов.
+* `labels=False`: `Series` или одномерный `ndarray` с номерами корзин (при наличии `NA` может иметь тип с плавающей точкой, как в примере ниже).
+
+```python
+s = pd.Series(np.array([2, 4, 6, 8, 10]), index=["a", "b", "c", "d", "e"])
+
+# Метки и упорядоченность
+pd.cut(np.array([1, 7, 5, 4, 6, 3]), 3, labels=["bad", "medium", "good"])
+# ['bad', 'good', 'medium', 'medium', 'good', 'bad']
+# Categories (3, str): ['bad' < 'medium' < 'good']
+
+# Номера корзин и возврат границ
+pd.cut(s, [0, 2, 4, 6, 8, 10], labels=False, retbins=True, right=False)
+# (a    1.0
+#  b    2.0
+#  c    3.0
+#  d    4.0
+#  e    NaN
+#  dtype: float64,
+#  array([ 0,  2,  4,  6,  8, 10]))
+
+# Удаление дубликатов в границах
+pd.cut(s, [0, 2, 4, 6, 10, 10], labels=False, retbins=True, right=False, duplicates="drop")
+# (a    1.0
+#  b    2.0
+#  c    3.0
+#  d    3.0
+#  e    NaN
+#  dtype: float64,
+#  array([ 0,  2,  4,  6, 10]))
+
+# Явный IntervalIndex: значения между интервалами или вне их -> NaN
+intervals = pd.IntervalIndex.from_tuples([(0, 1), (2, 3), (4, 5)])
+pd.cut([0, 0.5, 1.5, 2.5, 4.5], intervals)
+# [NaN, (0.0, 1.0], NaN, (2.0, 3.0], (4.0, 5.0]]
+# Categories (3, interval[int64, right]): [(0, 1] < (2, 3] < (4, 5]]
+
+```
+# `pandas.DataFrame.sort_values`
+
+Сортирует `DataFrame` по значениям в одном или нескольких столбцах/метках вдоль выбранной оси.
+
+```python
+import numpy as np
+import pandas as pd
+
+df = pd.DataFrame(
+    {
+        "col1": ["A", "A", "B", np.nan, "D", "C"],
+        "col2": [2, 1, 9, 8, 7, 4],
+        "col3": [0, 1, 9, 4, 2, 3],
+        "col4": ["a", "B", "c", "D", "e", "F"],
+    }
+)
+
+df.sort_values(by=["col1"])
+#   col1  col2  col3 col4
+# 0    A     2     0    a
+# 1    A     1     1    B
+# 2    B     9     9    c
+# 5    C     4     3    F
+# 4    D     7     2    e
+# 3  NaN     8     4    D
+
+```
+
+---
+
+## Параметры `DataFrame.sort_values`
+
+* `by` — строка или список имён столбцов/меток (при `axis=0` / `'index'` допускаются уровни индекса и/или имена столбцов; при `axis=1` / `'columns'` — уровни столбцов и/или метки индекса).
+* `axis` (`0` по умолчанию) — `0` (`'index'`) или `1` (`'columns'`).
+* `ascending` (`True` по умолчанию) — `bool` или список `bool` той же длины, что и `by`, для задания порядка по каждому ключу.
+* `inplace` (`False` по умолчанию) — изменить объект на месте или вернуть новый `DataFrame`. **Устарело с версии 3.1.0** (будет удалено в pandas 4.0 по PDEP-8).
+* `kind` (`'quicksort'` по умолчанию) — `'quicksort'`, `'mergesort'`, `'heapsort'`, `'stable'`. Стабильную сортировку (сохраняющую относительный порядок равных ключей) дают только `'mergesort'` и `'stable'`; для `DataFrame` параметр применяется только при сортировке по одному столбцу или метке.
+* `na_position` (`'last'` по умолчанию) — `'first'` или `'last'` для размещения значений `NaN` / `NA`.
+* `ignore_index` (`False` по умолчанию) — при `True` перенумеровывает результирующую ось как `0, 1, ..., n - 1`.
+* `key` (`None` по умолчанию) — векторизованная функция `Series -> Series` той же формы, применяемая независимо к каждому столбцу из `by` перед сравнением значений.
+
+---
+
+## Примеры использования
+
+```python
+# Сортировка по нескольким столбцам
+df.sort_values(by=["col1", "col2"])
+#   col1  col2  col3 col4
+# 1    A     1     1    B
+# 0    A     2     0    a
+# 2    B     9     9    c
+# 5    C     4     3    F
+# 4    D     7     2    e
+# 3  NaN     8     4    D
+
+# По убыванию с размещением NA в начале
+df.sort_values(by="col1", ascending=False, na_position="first")
+#   col1  col2  col3 col4
+# 3  NaN     8     4    D
+# 4    D     7     2    e
+# 5    C     4     3    F
+# 2    B     9     9    c
+# 0    A     2     0    a
+# 1    A     1     1    B
+
+# Пользовательский ключ (без учёта регистра)
+df.sort_values(by="col4", key=lambda col: col.str.lower())
+#   col1  col2  col3 col4
+# 0    A     2     0    a
+# 1    A     1     1    B
+# 2    B     9     9    c
+# 3  NaN     8     4    D
+# 4    D     7     2    e
+# 5    C     4     3    F
+
+```
+# `pandas.DataFrame.nsmallest`
+
+Возвращает первые `n` строк с наименьшими значениями по указанным столбцам в порядке возрастания. Остальные столбцы сохраняются в результате, но в сортировке не участвуют.
+
+По поведению метод эквивалентен `df.sort_values(columns, ascending=True).head(n)`, но работает быстрее.
+
+```python
+import pandas as pd
+
+df = pd.DataFrame(
+    {
+        "population": [59000000, 65000000, 434000, 434000, 434000, 337000, 337000, 11300, 11300],
+        "GDP": [1937894, 2583560, 12011, 4520, 12128, 17036, 182, 38, 311],
+        "alpha-2": ["IT", "FR", "MT", "MV", "BN", "IS", "NR", "TV", "AI"],
+    },
+    index=["Italy", "France", "Malta", "Maldives", "Brunei", "Iceland", "Nauru", "Tuvalu", "Anguilla"],
+)
+
+df.nsmallest(3, "population")
+#           population    GDP alpha-2
+# Tuvalu         11300     38      TV
+# Anguilla       11300    311      AI
+# Iceland        337000  17036      IS
+
+```
+
+---
+
+## Параметры `DataFrame.nsmallest`
+
+* `n` (`int`) — количество строк для отбора.
+* `columns` (`str` или `list[str]`) — имя столбца или список имён столбцов, по которым упорядочиваются значения.
+* `keep` (`'first'`, `'last'`, `'all'`; по умолчанию `'first'`) — правило обработки дубликатов:
+* `'first'` — берёт первое встретившееся значение.
+* `'last'` — разрешает совпадения в обратном порядке (с конца).
+* `'all'` — сохраняет все строки, равные по значению последнему (наибольшему из отобранных) элементу, даже если строк окажется больше `n`.
+
+
+
+---
+
+## Примеры использования
+
+```python
+# Обратный порядок при совпадениях (keep='last')
+df.nsmallest(3, "population", keep="last")
+#           population  GDP alpha-2
+# Anguilla       11300  311      AI
+# Tuvalu         11300   38      TV
+# Nauru          337000  182      NR
+
+# Сохранение всех совпадений на границе n (keep='all')
+df.nsmallest(3, "population", keep="all")
+#           population    GDP alpha-2
+# Tuvalu         11300     38      TV
+# Anguilla       11300    311      AI
+# Iceland        337000  17036      IS
+# Nauru          337000  182      NR
+
+# Сортировка по нескольким столбцам
+df.nsmallest(3, ["population", "GDP"])
+#           population  GDP alpha-2
+# Tuvalu         11300   38      TV
+# Anguilla       11300  311      AI
+# Nauru          337000  182      NR
+
+```
+# `pandas.DataFrame.nlargest`
+
+Возвращает первые `n` строк с наибольшими значениями по указанным столбцам в порядке убывания. Остальные столбцы включаются в результат, но в сортировке не участвуют.
+
+По результату метод эквивалентен `df.sort_values(columns, ascending=False).head(n)`, но работает быстрее. Не поддерживает столбцы неподходящих типов — например, при указании столбцов с `object` или `category` выбрасывается `TypeError`.
+
+```python
+import pandas as pd
+
+df = pd.DataFrame(
+    {
+        "population": [59000000, 65000000, 434000, 434000, 434000, 337000, 11300, 11300, 11300],
+        "GDP": [1937894, 2583560, 12011, 4520, 12128, 17036, 182, 38, 311],
+        "alpha-2": ["IT", "FR", "MT", "MV", "BN", "IS", "NR", "TV", "AI"],
+    },
+    index=["Italy", "France", "Malta", "Maldives", "Brunei", "Iceland", "Nauru", "Tuvalu", "Anguilla"],
+)
+
+df.nlargest(3, "population")
+#         population      GDP alpha-2
+# France    65000000  2583560      FR
+# Italy     59000000  1937894      IT
+# Malta       434000    12011      MT
+
+```
+
+---
+
+## Параметры `DataFrame.nlargest`
+
+* `n` (`int`) — число возвращаемых строк.
+* `columns` (хэшируемый объект или последовательность таких объектов) — имя столбца или последовательность имён столбцов для сортировки.
+* `keep` (`'first'`, `'last'`, `'all'`; по умолчанию `'first'`) — правило при совпадении значений (дубликатах):
+* `'first'` — приоритет у первых встретившихся записей.
+* `'last'` — приоритет у последних встретившихся записей.
+* `'all'` — сохраняет все строки со значением, равным наименьшему из отобранных элементов (даже если итоговых строк станет больше `n`; при этом метод не гарантирует отбор `n` уникальных значений).
+
+
+
+---
+
+## Примеры использования
+
+```python
+# Приоритет последних дубликатов (keep='last')
+df.nlargest(3, "population", keep="last")
+#         population      GDP alpha-2
+# France    65000000  2583560      FR
+# Italy     59000000  1937894      IT
+# Brunei      434000    12128      BN
+
+# Все строки, равные пограничному значению (keep='all')
+df.nlargest(3, "population", keep="all")
+#           population      GDP alpha-2
+# France      65000000  2583560      FR
+# Italy       59000000  1937894      IT
+# Malta         434000    12011      MT
+# Maldives      434000     4520      MV
+# Brunei        434000    12128      BN
+
+# Сортировка по нескольким столбцам
+df.nlargest(3, ["population", "GDP"])
+#         population      GDP alpha-2
+# France    65000000  2583560      FR
+# Italy     59000000  1937894      IT
+# Brunei      434000    12128      BN
+
+```
+# `pandas.DataFrame.nlargest`
+
+Возвращает первые `n` строк с наибольшими значениями по указанным столбцам в порядке убывания. Остальные столбцы включаются в результат, но в сортировке не участвуют.
+
+По результату метод эквивалентен `df.sort_values(columns, ascending=False).head(n)`, но работает быстрее. Не поддерживает столбцы неподходящих типов — например, при указании столбцов с `object` или `category` выбрасывается `TypeError`.
+
+```python
+import pandas as pd
+
+df = pd.DataFrame(
+    {
+        "population": [59000000, 65000000, 434000, 434000, 434000, 337000, 11300, 11300, 11300],
+        "GDP": [1937894, 2583560, 12011, 4520, 12128, 17036, 182, 38, 311],
+        "alpha-2": ["IT", "FR", "MT", "MV", "BN", "IS", "NR", "TV", "AI"],
+    },
+    index=["Italy", "France", "Malta", "Maldives", "Brunei", "Iceland", "Nauru", "Tuvalu", "Anguilla"],
+)
+
+df.nlargest(3, "population")
+#         population      GDP alpha-2
+# France    65000000  2583560      FR
+# Italy     59000000  1937894      IT
+# Malta       434000    12011      MT
+
+```
+
+---
+
+## Параметры `DataFrame.nlargest`
+
+* `n` (`int`) — число возвращаемых строк.
+* `columns` (хэшируемый объект или последовательность таких объектов) — имя столбца или последовательность имён столбцов для сортировки.
+* `keep` (`'first'`, `'last'`, `'all'`; по умолчанию `'first'`) — правило при совпадении значений (дубликатах):
+* `'first'` — приоритет у первых встретившихся записей.
+* `'last'` — приоритет у последних встретившихся записей.
+* `'all'` — сохраняет все строки со значением, равным наименьшему из отобранных элементов (даже если итоговых строк станет больше `n`; при этом метод не гарантирует отбор `n` уникальных значений).
+
+
+
+---
+
+## Примеры использования
+
+```python
+# Приоритет последних дубликатов (keep='last')
+df.nlargest(3, "population", keep="last")
+#         population      GDP alpha-2
+# France    65000000  2583560      FR
+# Italy     59000000  1937894      IT
+# Brunei      434000    12128      BN
+
+# Все строки, равные пограничному значению (keep='all')
+df.nlargest(3, "population", keep="all")
+#           population      GDP alpha-2
+# France      65000000  2583560      FR
+# Italy       59000000  1937894      IT
+# Malta         434000    12011      MT
+# Maldives      434000     4520      MV
+# Brunei        434000    12128      BN
+
+# Сортировка по нескольким столбцам
+df.nlargest(3, ["population", "GDP"])
+#         population      GDP alpha-2
+# France    65000000  2583560      FR
+# Italy     59000000  1937894      IT
+# Brunei      434000    12128      BN
+
+```
+
+[Разбор методов nlargest и nsmallest в pandas](https://www.youtube.com/watch?v=pVrmOMCnctA)
+
+Видео наглядно показывает работу `nlargest` и `nsmallest` и сравнивает их с альтернативными способами отбора крайних значений.
