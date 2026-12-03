@@ -1530,3 +1530,524 @@ df.nlargest(3, ["population", "GDP"])
 [Разбор методов nlargest и nsmallest в pandas](https://www.youtube.com/watch?v=pVrmOMCnctA)
 
 Видео наглядно показывает работу `nlargest` и `nsmallest` и сравнивает их с альтернативными способами отбора крайних значений.
+
+# `pandas.DataFrame.set_index` — краткий конспект
+
+Задаёт индекс (метки строк) `DataFrame` на основе существующих столбцов или массивов подходящей длины — заменяя текущий индекс или дополняя его.
+
+```python
+import pandas as pd
+
+df = pd.DataFrame(
+    {
+        "month": [1, 4, 7, 10],
+        "year": [2012, 2014, 2013, 2014],
+        "sale": [55, 40, 84, 31],
+    }
+)
+
+df.set_index("month")
+#        year  sale
+# month
+# 1      2012    55
+# 4      2014    40
+# 7      2013    84
+# 10     2014    31
+
+```
+
+---
+
+## Параметры `DataFrame.set_index`
+
+* `keys` — ключ столбца, массив той же длины (`Series`, `Index`, `np.ndarray`, `Iterator`) или список из любого сочетания ключей столбцов и массивов (позволяет собрать `MultiIndex`).
+* `drop` (`True` по умолчанию) — удалять ли из столбцов данные, перенесённые в индекс.
+* `append` (`False` по умолчанию) — добавлять ли новые ключи к текущему индексу (`True`) или заменить текущий индекс (`False`).
+* `inplace` (`False` по умолчанию) — изменять `DataFrame` на месте или вернуть новый. **Устарело с версии 3.1.0** (будет удалено в pandas 4.0 по PDEP-8).
+* `verify_integrity` (`False` по умолчанию) — проверять ли индекс на дубликаты сразу. **Устарело с версии 3.0.0** (будет удалено в будущей версии; вместо этого проверяйте `result.index.is_unique`).
+
+---
+
+## Важные особенности и примеры
+
+* **Частота (`freq`):** столбцы и `Series` не хранят `freq`, поэтому у `DatetimeIndex` или `TimedeltaIndex`, собранного из столбца, `freq` будет `None` (при необходимости задайте `.index.freq` вручную). Если передать `Index` напрямую в `keys`, его `freq` сохраняется.
+
+```python
+# MultiIndex из двух столбцов
+df.set_index(["year", "month"])
+#             sale
+# year  month
+# 2012  1     55
+# 2014  4     40
+# 2013  7     84
+# 2014  10    31
+
+# MultiIndex из Index и столбца
+df.set_index([pd.Index([1, 2, 3, 4]), "year"])
+#          month  sale
+#    year
+# 1  2012  1      55
+# 2  2014  4      40
+# 3  2013  7      84
+# 4  2014  10     31
+
+# MultiIndex из двух Series
+s = pd.Series([1, 2, 3, 4])
+df.set_index([s, s**2])
+#       month  year  sale
+# 1 1       1  2012    55
+# 2 4       4  2014    40
+# 3 9       7  2013    84
+# 4 16     10  2014    31
+
+# Добавление уровня к существующему индексу
+df.set_index("month").set_index("year", append=True)
+#               sale
+# month  year
+# 1      2012    55
+# 4      2014    40
+# 7      2013    84
+# 10     2014    31
+
+```
+
+pandas.Series.value_counts
+Series.value_counts(normalize=False, sort=True, ascending=False, bins=None, dropna=True)[source]
+Return a Series containing counts of unique values.
+
+The resulting object will be in descending order so that the first element is the most frequently-occurring element. Excludes NA values by default.
+
+Parameters:
+normalizebool, default False
+If True then the object returned will contain the relative frequencies of the unique values.
+
+sortbool, default True
+Stable sort by frequencies when True. Preserve the order of the data when False.
+
+Changed in version 3.0.0: Prior to 3.0.0, the sort was unstable.
+
+ascendingbool, default False
+Sort in ascending order.
+
+binsint, optional
+Rather than count values, group them into half-open bins, a convenience for pd.cut, only works with numeric data.
+
+dropnabool, default True
+Don’t include counts of NaN.
+
+Returns:
+Series
+Series containing counts of unique values.
+
+See also
+
+Series.count
+Number of non-NA elements in a Series.
+
+DataFrame.count
+Number of non-NA elements in a DataFrame.
+
+DataFrame.value_counts
+Equivalent method on DataFrames.
+
+Examples
+
+index = pd.Index([3, 1, 2, 3, 4, np.nan])
+index.value_counts()
+3.0    2
+1.0    1
+2.0    1
+4.0    1
+Name: count, dtype: int64
+With normalize set to True, returns the relative frequency by dividing all values by the sum of values.
+
+s = pd.Series([3, 1, 2, 3, 4, np.nan])
+s.value_counts(normalize=True)
+3.0    0.4
+1.0    0.2
+2.0    0.2
+4.0    0.2
+Name: proportion, dtype: float64
+bins
+
+Bins can be useful for going from a continuous variable to a categorical variable; instead of counting unique apparitions of values, divide the index in the specified number of half-open bins.
+
+s.value_counts(bins=3)
+(0.996, 2.0]    2
+(2.0, 3.0]      2
+(3.0, 4.0]      1
+Name: count, dtype: int64
+dropna
+
+With dropna set to False we can also see NaN index values.
+
+s.value_counts(dropna=False)
+3.0    2
+1.0    1
+2.0    1
+4.0    1
+NaN    1
+Name: count, dtype: int64
+Categorical Dtypes
+
+Rows with categorical type will be counted as one group if they have same categories and order. In the example below, even though a, c, and d all have the same data types of category, only c and d will be counted as one group since a doesn’t have the same categories.
+
+df = pd.DataFrame({"a": [1], "b": ["2"], "c": [3], "d": [3]})
+df = df.astype({"a": "category", "c": "category", "d": "category"})
+df
+   a  b  c  d
+0  1  2  3  3
+df.dtypes
+a    category
+b      str
+c    category
+d    category
+dtype: object
+df.dtypes.value_counts()
+category    2
+category    1
+str         1
+Name: count, dtype: int64
+
+# `pandas.Series.describe` — краткий конспект
+
+Формирует описательную статистику распределения элементов `Series` (без учёта `NaN`). Состав метрик зависит от типа данных (`dtype`) ряда.
+
+```python
+import pandas as pd
+
+s = pd.Series([1, 2, 3])
+s.describe()
+# count    3.0
+# mean     2.0
+# std      1.0
+# min      1.0
+# 25%      1.5
+# 50%      2.0
+# 75%      2.5
+# max      3.0
+# dtype: float64
+
+```
+
+---
+
+## Параметры `Series.describe`
+
+* `percentiles` — последовательность чисел от `0` до `1` для расчёта квантилей (по умолчанию `None` -> `25%`, `50%` [медиана] и `75%`).
+* `include` / `exclude` — на `Series` не влияют; **устарели** и будут удалены в будущей версии.
+
+---
+
+## Метрики по типам данных и примеры
+
+* **Числовые типы (`numeric`):** `count`, `mean`, `std`, `min`, выбранные перцентили (по умолчанию `25%`, `50%`, `75%`), `max`.
+* **Объектные / строковые типы (`object` и т. п.):** `count`, `unique` (число уникальных значений), `top` (наиболее частое значение; при равенстве максимумов выбирается одно из них), `freq` (число вхождений `top`).
+* **Типы дат и времени (`datetime`):** `count`, `mean`, `min`, выбранные перцентили, `max` (вычисляются по временным меткам).
+
+```python
+import numpy as np
+
+# Строковый / object Series
+s_obj = pd.Series(["a", "a", "b", "c"])
+s_obj.describe()
+# count     4
+# unique    3
+# top       a
+# freq      2
+# dtype: object
+
+# Series с датами и заданными перцентилями
+s_dt = pd.Series(
+    [
+        np.datetime64("2000-01-01"),
+        np.datetime64("2010-01-01"),
+        np.datetime64("2010-01-01"),
+    ]
+)
+s_dt.describe(percentiles=[0.1, 0.9])
+# count                      3
+# mean     2006-09-01 08:00:00
+# min      2000-01-01 00:00:00
+# 10%      2002-01-01 00:00:00
+# 50%      2010-01-01 00:00:00
+# 90%      2010-01-01 00:00:00
+# max      2010-01-01 00:00:00
+# dtype: object
+
+```
+# `pandas.Series.mode` — краткий конспект
+
+Возвращает моду (наиболее часто встречающееся значение или несколько значений при равенстве максимума частот) в виде `Series` в отсортированном порядке. Всегда возвращает `Series`, даже если мода одна.
+
+```python
+import pandas as pd
+
+s = pd.Series([2, 4, 2, 2, 4, None])
+s.mode()
+# 0    2.0
+# dtype: float64
+
+```
+
+---
+
+## Параметр `Series.mode`
+
+* `dropna` (`True` по умолчанию) — не учитывать `NaN` / `NaT` при подсчёте частот (`dropna=False` включает пропуски в подсчёт).
+
+---
+
+## Примеры использования
+
+```python
+# Несколько мод (возвращаются в отсортированном порядке)
+s_multi = pd.Series([2, 4, 8, 2, 4, None])
+s_multi.mode()
+# 0    2.0
+# 1    4.0
+# dtype: float64
+
+# Учёт пропущенных значений (dropna=False)
+s_na = pd.Series([2, 4, None, None, 4, None])
+s_na.mode(dropna=False)
+# 0   NaN
+# dtype: float64
+
+# Исключение пропущенных значений (по умолчанию dropna=True)
+s_na.mode()
+# 0    4.0
+# dtype: float64
+
+```
+
+# `pandas.DataFrame.reset_index` — краткий конспект
+
+Сбрасывает индекс (или указанные уровни `MultiIndex`) на стандартный целочисленный индекс `0, 1, ..., n - 1`, перенося старый индекс в столбцы по умолчанию (`drop=False`) либо отбрасывая его (`drop=True`).
+
+```python
+import numpy as np
+import pandas as pd
+
+df = pd.DataFrame(
+    [("bird", 389.0), ("bird", 24.0), ("mammal", 80.5), ("mammal", np.nan)],
+    index=["falcon", "parrot", "lion", "monkey"],
+    columns=("class", "max_speed"),
+)
+
+df.reset_index()
+#     index   class  max_speed
+# 0  falcon    bird      389.0
+# 1  parrot    bird       24.0
+# 2    lion  mammal       80.5
+# 3  monkey  mammal        NaN
+
+```
+
+---
+
+## Параметры `DataFrame.reset_index`
+
+* `level` (`None` по умолчанию) — `int`, `str`, `tuple` или `list` уровней `MultiIndex` для сброса; при `None` сбрасываются все уровни.
+* `drop` (`False` по умолчанию) — если `True`, не превращает сбрасываемый индекс в столбец, а просто заменяет на индекс по умолчанию.
+* `inplace` (`False` по умолчанию) — изменять объект на месте или вернуть новый. **Устарело с версии 3.1.0** (будет удалено в pandas 4.0 по PDEP-8).
+* `col_level` (`0` по умолчанию) — при мультииндексе столбцов указывает уровень (`int` или `str`), в который вставляется имя индекса.
+* `col_fill` (`''` по умолчанию) — заполнитель для остальных уровней столбцов при вставке в `col_level` (если `None`, повторяется имя индекса; если указать несуществующее имя уровня, создаётся новый уровень).
+* `allow_duplicates` (`False` по умолчанию) — разрешает создание дублирующихся имён столбцов.
+* `names` (`None` по умолчанию) — `int`, `str` или одномерный список для переименования столбца/столбцов, в которые попадает индекс (для `MultiIndex` длина списка должна совпадать с числом сбрасываемых уровней).
+
+---
+
+## Примеры и важные нюансы
+
+* **Потеря `freq`:** столбцы не хранят частоту (`freq`), поэтому у `DatetimeIndex` или `TimedeltaIndex` при переносе в столбец `freq` теряется и не восстанавливается обратным вызовом `set_index()`.
+
+```python
+# Отбросить старый индекс без добавления столбца
+df.reset_index(drop=True)
+#     class  max_speed
+# 0    bird      389.0
+# 1    bird       24.0
+# 2  mammal       80.5
+# 3  mammal        NaN
+
+# Работа с MultiIndex по строкам и столбцам
+idx = pd.MultiIndex.from_tuples(
+    [("bird", "falcon"), ("bird", "parrot"), ("mammal", "lion"), ("mammal", "monkey")],
+    names=["class", "name"],
+)
+cols = pd.MultiIndex.from_tuples([("speed", "max"), ("species", "type")])
+df_multi = pd.DataFrame(
+    [(389.0, "fly"), (24.0, "fly"), (80.5, "run"), (np.nan, "jump")],
+    index=idx,
+    columns=cols,
+)
+
+df_multi.reset_index(level="class", col_level=1, col_fill="species")
+#                species  speed species
+#                  class    max    type
+# name
+# falcon            bird  389.0     fly
+# parrot            bird   24.0     fly
+# lion            mammal   80.5     run
+# monkey          mammal    NaN    jump
+
+```
+
+# `pandas.DataFrame.loc` — краткий конспект
+
+Обращается к группе строк и столбцов по меткам (`label`) или булеву массиву. Для `.loc[]` числовые ключи всегда считаются метками индекса, а не позициями; при срезах по меткам **обе границы включаются** (в отличие от обычных срезов Python).
+
+```python
+import pandas as pd
+
+df = pd.DataFrame(
+    [[1, 2], [4, 5], [7, 8]],
+    index=["cobra", "viper", "sidewinder"],
+    columns=["max_speed", "shield"],
+)
+
+df.loc["cobra":"viper", "max_speed"]
+# cobra    1
+# viper    4
+# Name: max_speed, dtype: int64
+
+```
+
+---
+
+## Допустимые типы ключей и ошибки
+
+* **Одна метка** (`'viper'`, `7` или кортеж `('cobra', 'mark ii')`) — для строки возвращает `Series`, для внешнего уровня `MultiIndex` — `DataFrame`, для пересечения строки и столбца — скаляр.
+* **Список или массив меток** (`[['viper', 'sidewinder']]` или `[[('cobra', 'mark ii')]]`) — сохраняет форму `DataFrame`.
+* **Срез по меткам** (`'a':'f'`, `7:9`, `('cobra', 'mark i'):('viper', 'mark ii')`) — включает начало и конец.
+* **Булев массив или `Series**` — массив той же длины или `Series` с индексом (выравнивается по индексу перед фильтрацией; при несовместимом индексе возникает `IndexingError`). Несколько условий объединяют через `&` (И) и `|` (ИЛИ), оборачивая каждое условие в круглые скобки `(...)`.
+* **Выравниваемый `Index**` — результирующий индекс берётся из переданного `Index`.
+* **Вызываемый объект (`callable`)** — функция от `df`, возвращающая любой допустимый индексатор.
+* **Явный выбор оси:** `df.loc(axis=0)[...]` или `df.loc(axis=1)[...]`.
+* **Исключения:** `KeyError`, если метка не найдена; `IndexingError`, если индексирующую `Series` нельзя выровнять по индексу таблицы.
+
+---
+
+## Изменение значений и работа с `MultiIndex`
+
+* **Присваивание и выравнивание:** при присваивании `Series` или другого `DataFrame` значения сопоставляются **по меткам индекса**, а не по позиции или порядку строк. При добавлении нового столбца через `df.loc[:, "B"] = s` отсутствующие в `s` метки получают `NaN`, а тип столбца может стать вещественным (`float64`).
+* **Условия и составные присваивания:** поддерживаются присваивание по маске (`df.loc[df["shield"] > 35] = 0`) и операции на месте (`df.loc["viper", "shield"] += 5`).
+
+```python
+# Логические условия с обязательными скобками
+df.loc[(df["max_speed"] > 1) & (df["shield"] < 8)]
+#        max_speed  shield
+# viper          4       5
+
+# Выравнивание Series по меткам индекса при присваивании
+df_num = pd.DataFrame({"A": [1, 2, 3]}, index=[0, 1, 2])
+s = pd.Series([10, 20], index=[1, 0])
+df_num.loc[:, "B"] = s
+#    A     B
+# 0  1  20.0
+# 1  2  10.0
+# 2  3   NaN
+
+# MultiIndex: выбор по кортежу и срез между кортежами
+tuples = [
+    ("cobra", "mark i"),
+    ("cobra", "mark ii"),
+    ("sidewinder", "mark i"),
+    ("sidewinder", "mark ii"),
+    ("viper", "mark ii"),
+    ("viper", "mark iii"),
+]
+df_multi = pd.DataFrame(
+    [[12, 2], [0, 4], [10, 20], [1, 4], [7, 1], [16, 36]],
+    columns=["max_speed", "shield"],
+    index=pd.MultiIndex.from_tuples(tuples),
+)
+df_multi.loc[("cobra", "mark i") : ("viper", "mark ii")]
+#                  max_speed  shield
+# cobra      mark i         12       2
+#            mark ii         0       4
+# sidewinder mark i         10      20
+#            mark ii         1       4
+# viper      mark ii         7       1
+
+```
+
+# `pandas.DataFrame.groupby` — краткий конспект
+
+Группирует `DataFrame` по ключу, отображению, функции, `pd.Grouper` или уровню индекса по схеме *разделение — применение — объединение* (*split-apply-combine*). Внутри каждой группы сохраняется исходный порядок строк; группировка основана на хэшировании, а все значения `NA` сводятся в единую группу.
+
+```python
+import pandas as pd
+
+df = pd.DataFrame(
+    {
+        "Animal": ["Falcon", "Falcon", "Parrot", "Parrot"],
+        "Max Speed": [380.0, 370.0, 24.0, 26.0],
+    }
+)
+
+df.groupby(["Animal"]).mean()
+#         Max Speed
+# Animal
+# Falcon      375.0
+# Parrot       25.0
+
+```
+
+---
+
+## Параметры `DataFrame.groupby`
+
+* `by` — задаёт ключи группировки:
+* **метка столбца или список меток** — группировка по столбцам `DataFrame` (кортеж трактуется как один ключ).
+* **функция** — вызывается для каждого элемента индекса объекта.
+* **`dict` или `Series**` — используются значения объекта (для `Series` предварительно выполняется выравнивание индекса через `.align()`).
+* **список или `ndarray` длины числа строк** — значения берутся напрямую как метки групп.
+* **`pd.Grouper`** — правило группировки (например, по времени или уровню).
+
+
+* `level` (`None` по умолчанию) — `int`, имя уровня или последовательность уровней для группировки по `MultiIndex`. Нельзя задавать одновременно с `by`.
+* `as_index` (`True` по умолчанию) — при `True` метки групп становятся индексом результата; при `False` возвращаются как столбцы («SQL-стиль»). Не влияет на фильтрации (`head()`, `tail()`, `nth()`) и трансформации.
+* `sort` (`True` по умолчанию) — сортировать ли ключи групп (`False` ускоряет работу и сохраняет порядок появления групп в исходных данных; с версии 2.0.0 при `sort=False` упорядоченный категориальный ключ больше не сортируется). Не влияет на `head()`, `tail()`, `nth()` и трансформации.
+* `group_keys` (`True` по умолчанию с версии 2.0.0) — при вызове `.apply()` добавляет ключи групп в индекс результата, если он не совпадает с индексом/метками исходных данных.
+* `observed` (`True` по умолчанию с версии 3.0.0) — для категориальных (`Categorical`) группировщиков при `True` выводит только фактически встретившиеся категории, при `False` — все категории.
+* `dropna` (`True` по умолчанию) — при `True` отбрасывает строки/столбцы с `NA` в ключах групп; при `False` выделяет `NA` в отдельную группу.
+
+---
+
+## Примеры использования
+
+```python
+# Группировка по уровню MultiIndex
+arrays = [
+    ["Falcon", "Falcon", "Parrot", "Parrot"],
+    ["Captive", "Wild", "Captive", "Wild"],
+]
+idx = pd.MultiIndex.from_arrays(arrays, names=("Animal", "Type"))
+df_mi = pd.DataFrame({"Max Speed": [390.0, 350.0, 30.0, 20.0]}, index=idx)
+
+df_mi.groupby(level="Type").mean()
+#          Max Speed
+# Type
+# Captive      210.0
+# Wild         185.0
+
+# Учёт NA в ключе группы через dropna=False
+df_na = pd.DataFrame([["a", 12, 12], [None, 12.3, 33.0], ["b", 12.3, 123], ["a", 1, 1]], columns=["a", "b", "c"])
+df_na.groupby(by="a", dropna=False).sum()
+#         b      c
+# a
+# a    13.0   13.0
+# b    12.3  123.0
+# NaN  12.3   33.0
+
+# Управление ключами групп в индексе при .apply()
+df.groupby("Animal", group_keys=False)[["Max Speed"]].apply(lambda x: x)
+#    Max Speed
+# 0      380.0
+# 1      370.0
+# 2       24.0
+# 3       26.0
+
+```
