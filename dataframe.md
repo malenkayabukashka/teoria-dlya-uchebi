@@ -2144,6 +2144,73 @@ df.agg(x=("A", "max"), y=("B", "min"), z=("C", "mean"))
 
 # Агрегация по строкам (вдоль оси столбцов)
 df.agg("mean", axis="columns")
+
+# `pandas.DataFrame.drop_duplicates` — краткий конспект
+
+Возвращает `DataFrame` с удалёнными повторяющимися строками. Индекс (включая временной) при поиске дубликатов игнорируется — для фильтрации по дубликатам в индексе применяют `~df.index.duplicated(...)`.
+
+```python
+import pandas as pd
+
+df = pd.DataFrame(
+    {
+        "brand": ["Yum Yum", "Yum Yum", "Indomie", "Indomie", "Indomie"],
+        "style": ["cup", "cup", "cup", "pack", "pack"],
+        "rating": [4, 4, 3.5, 15, 5],
+    }
+)
+
+df.drop_duplicates()
+#      brand style  rating
+# 0  Yum Yum   cup     4.0
+# 2  Indomie   cup     3.5
+# 3  Indomie  pack    15.0
+# 4  Indomie  pack     5.0
+
+```
+
+---
+
+## Параметры `DataFrame.drop_duplicates`
+
+* `subset` (`None` по умолчанию) — метка столбца или итерируемый объект меток для проверки дубликатов (по умолчанию учитываются все столбцы). Указанные столбцы должны иметь хэшируемый тип, иначе возникает `TypeError`.
+* `keep` (`'first'` по умолчанию) — определяет, какие дубликаты оставить:
+* `'first'` — оставляет первое вхождение, остальные удаляет.
+* `'last'` — оставляет последнее вхождение, остальные удаляет.
+* `False` — удаляет все повторяющиеся строки полностью.
+
+
+* `inplace` (`False` по умолчанию) — изменять `DataFrame` на месте или вернуть новый. **Устарело с версии 3.1.0** (будет удалено в pandas 4.0 по PDEP-8).
+* `ignore_index` (`False` по умолчанию) — при `True` задаёт результирующему индексу метки `0, 1, ..., n - 1`.
+
+---
+
+## Примеры и работа с индексом
+
+```python
+# Проверка дубликатов по одному столбцу
+df.drop_duplicates(subset=["brand"])
+#      brand style  rating
+# 0  Yum Yum   cup     4.0
+# 2  Indomie   cup     3.5
+
+# По нескольким столбцам с сохранением последнего вхождения
+df.drop_duplicates(subset=["brand", "style"], keep="last")
+#      brand style  rating
+# 1  Yum Yum   cup     4.0
+# 2  Indomie   cup     3.5
+# 4  Indomie  pack     5.0
+
+# Удаление строк с повторяющимися метками индекса
+indexed = df.set_index("brand")
+indexed[~indexed.index.duplicated(keep="first")]
+#          style  rating
+# brand
+# Yum Yum    cup     4.0
+# Indomie    cup     3.5
+
+```
+
 # 0    2.0
 # 1    5.0
 # 2    8.0
