@@ -2336,3 +2336,30 @@ df.fillna(df2)
 # 3  0.0  3.0  0.0  4.0
 
 ```
+# `pandas.api.extensions.ExtensionArray.isna` 
+
+Возвращает одномерный булев массив той же длины, где `True` отмечает пропущенные значения (`NA` / `NaN`), а `False` — непропущенные.
+
+```python
+import numpy as np
+import pandas as pd
+
+arr = pd.array([1, 2, np.nan, np.nan])
+arr.isna()
+# array([False, False,  True,  True])
+
+```
+
+---
+
+## Возвращаемое значение и требования к реализации
+
+* **Тип возврата:** обычно возвращает `numpy.ndarray` (`bool`). В особых случаях (например, для `SparseArray`, где разворачивание в плотный `ndarray` дорого по памяти/времени) допускается возврат `ExtensionArray`.
+* **Контракт при возврате `ExtensionArray`:** такой булев массив должен задавать `_is_boolean = True` и реализовывать методы `_reduce()`, `_accumulate()`, `any`, `all`, `sum` и `__invert__` (`~`).
+
+---
+
+## Связанные методы `ExtensionArray`
+
+* `ExtensionArray.dropna()` — возвращает `ExtensionArray` без пропущенных значений.
+* `ExtensionArray.fillna(...)` — заполняет пропущенные значения указанным способом.
