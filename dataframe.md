@@ -2363,3 +2363,113 @@ arr.isna()
 
 * `ExtensionArray.dropna()` — возвращает `ExtensionArray` без пропущенных значений.
 * `ExtensionArray.fillna(...)` — заполняет пропущенные значения указанным способом.
+
+# `pandas.Series.isin` 
+
+Проверяет, входит ли каждый элемент `Series` в переданную последовательность значений `values` (сравнение точное). Возвращает булев `Series` той же длины с `True` при совпадении и `False` в остальных случаях.
+
+```python
+import pandas as pd
+
+s = pd.Series(["llama", "cow", "llama", "beetle", "llama", "hippo"], name="animal")
+
+s.isin(["cow", "llama"])
+# 0     True
+# 1     True
+# 2     True
+# 3    False
+# 4     True
+# 5    False
+# Name: animal, dtype: bool
+
+```
+
+---
+
+## Параметр `Series.isin` и исключения
+
+* `values` (`set` или последовательность / list-like) — набор допустимых значений для проверки.
+* **Ошибка `TypeError`:** передача одной строки напрямую в `s.isin("llama")` вызывает `TypeError` — для проверки одной строки оберните её в список: `["llama"]`.
+
+---
+
+## Важные особенности и примеры
+
+* **Инверсия маски:** для отрицания используется побитовый оператор `~` (`~s.isin(...)`).
+* **Строгое соответствие типов:** строки и числа не считаются равными (`1` не совпадает с `"1"`, а `1.1` — с `"1.1"`).
+
+```python
+# Инверсия результата
+~s.isin(["cow", "llama"])
+# 0    False
+# 1    False
+# 2    False
+# 3     True
+# 4    False
+# 5     True
+# Name: animal, dtype: bool
+
+# Проверка одного строкового значения через список из одного элемента
+s.isin(["llama"])
+# 0     True
+# 1    False
+# 2     True
+# 3    False
+# 4     True
+# 5    False
+# Name: animal, dtype: bool
+
+# Числа и строки не совпадают
+pd.Series([1]).isin(["1"])
+# 0    False
+# dtype: bool
+
+pd.Series([1.1]).isin(["1.1"])
+# 0    False
+# dtype: bool
+
+```
+
+# `pandas.Index.isin`
+
+Возвращает одномерный булев массив `np.ndarray[bool]` той же длины, что и индекс, где `True` означает вхождение элемента индекса в `values`.
+
+```python
+import pandas as pd
+
+idx = pd.Index([1, 2, 3])
+idx.isin([1, 4])
+# array([ True, False, False])
+
+```
+
+---
+
+## Параметры и работа с `MultiIndex`
+
+* `values` (`set` или последовательность / list-like) — искомые значения.
+* `level` (`str` или `int`, опционально) — имя или позиция уровня для `MultiIndex`:
+* Если имя уникально для одного уровня, используется этот уровень; иначе задаётся числовой индекс позиции уровня.
+* Для `MultiIndex` нужно либо передать `level`, либо задать `values` как последовательность кортежей длины, равной числу уровней — иначе возникает `ValueError`.
+
+
+
+---
+
+## Примеры с `MultiIndex`
+
+```python
+midx = pd.MultiIndex.from_arrays(
+    [[1, 2, 3], ["red", "blue", "green"]],
+    names=["number", "color"],
+)
+
+# Проверка по конкретному уровню
+midx.isin(["red", "orange", "yellow"], level="color")
+# array([ True, False, False])
+
+# Проверка по всем уровням через список кортежей
+midx.isin([(1, "red"), (3, "red")])
+# array([ True, False, False])
+
+```
