@@ -1610,106 +1610,60 @@ df.set_index("month").set_index("year", append=True)
 # 10     2014    31
 
 ```
+# `pandas.Series.value_counts`
 
-pandas.Series.value_counts
-Series.value_counts(normalize=False, sort=True, ascending=False, bins=None, dropna=True)[source]
-Return a Series containing counts of unique values.
+Возвращает `Series` с частотами уникальных значений (по умолчанию по убыванию частоты, без учёта пропусков `NA`/`NaN`).
 
-The resulting object will be in descending order so that the first element is the most frequently-occurring element. Excludes NA values by default.
-
-Parameters:
-normalizebool, default False
-If True then the object returned will contain the relative frequencies of the unique values.
-
-sortbool, default True
-Stable sort by frequencies when True. Preserve the order of the data when False.
-
-Changed in version 3.0.0: Prior to 3.0.0, the sort was unstable.
-
-ascendingbool, default False
-Sort in ascending order.
-
-binsint, optional
-Rather than count values, group them into half-open bins, a convenience for pd.cut, only works with numeric data.
-
-dropnabool, default True
-Don’t include counts of NaN.
-
-Returns:
-Series
-Series containing counts of unique values.
-
-See also
-
-Series.count
-Number of non-NA elements in a Series.
-
-DataFrame.count
-Number of non-NA elements in a DataFrame.
-
-DataFrame.value_counts
-Equivalent method on DataFrames.
-
-Examples
-
-index = pd.Index([3, 1, 2, 3, 4, np.nan])
-index.value_counts()
-3.0    2
-1.0    1
-2.0    1
-4.0    1
-Name: count, dtype: int64
-With normalize set to True, returns the relative frequency by dividing all values by the sum of values.
+```python
+import numpy as np
+import pandas as pd
 
 s = pd.Series([3, 1, 2, 3, 4, np.nan])
+s.value_counts()
+# 3.0    2
+# 1.0    1
+# 2.0    1
+# 4.0    1
+# Name: count, dtype: int64
+
+```
+
+---
+
+## Параметры `Series.value_counts`
+
+* `normalize` (`bool`, по умолчанию `False`) — при `True` возвращает относительные частоты (доли), деля каждое значение на сумму частот (имя результата становится `'proportion'` вместо `'count'`).
+* `sort` (`bool`, по умолчанию `True`) — при `True` выполняет стабильную сортировку по частоте (начиная с `pandas 3.0.0`; ранее сортировка была нестабильной); при `False` сохраняет исходный порядок данных.
+* `ascending` (`bool`, по умолчанию `False`) — при `True` сортирует по возрастанию.
+* `bins` (`int`, опционально) — разбивает числовые данные на заданное число полуоткрытых интервалов (аналог `pd.cut`) и подсчитывает попадания в каждый интервал. Работает только с числовыми данными.
+* `dropna` (`bool`, по умолчанию `True`) — при `False` включает в результат счётчик пропущенных значений (`NaN`).
+
+---
+
+## Примеры и особенности категориальных типов
+
+* **Категориальные значения (`category`):** группы объединяются только при совпадении и набора категорий, и их порядка. Например, при подсчёте `df.dtypes.value_counts()` объекты `CategoricalDtype` с одинаковыми категориями и порядком суммируются в одну строку, а с иным набором категорий остаются отдельной группой.
+
+```python
+# Относительные частоты (доли)
 s.value_counts(normalize=True)
-3.0    0.4
-1.0    0.2
-2.0    0.2
-4.0    0.2
-Name: proportion, dtype: float64
-bins
 
-Bins can be useful for going from a continuous variable to a categorical variable; instead of counting unique apparitions of values, divide the index in the specified number of half-open bins.
-
+# Разбивка на 3 интервала
 s.value_counts(bins=3)
-(0.996, 2.0]    2
-(2.0, 3.0]      2
-(3.0, 4.0]      1
-Name: count, dtype: int64
-dropna
 
-With dropna set to False we can also see NaN index values.
-
+# С учётом NaN
 s.value_counts(dropna=False)
-3.0    2
-1.0    1
-2.0    1
-4.0    1
-NaN    1
-Name: count, dtype: int64
-Categorical Dtypes
 
-Rows with categorical type will be counted as one group if they have same categories and order. In the example below, even though a, c, and d all have the same data types of category, only c and d will be counted as one group since a doesn’t have the same categories.
-
-df = pd.DataFrame({"a": [1], "b": ["2"], "c": [3], "d": [3]})
-df = df.astype({"a": "category", "c": "category", "d": "category"})
-df
-   a  b  c  d
-0  1  2  3  3
-df.dtypes
-a    category
-b      str
-c    category
-d    category
-dtype: object
+# Сравнение наборов категорий у столбцов с dtype='category'
+df = pd.DataFrame({"a": [1], "b": ["2"], "c": [3], "d": [3]}).astype(
+    {"a": "category", "c": "category", "d": "category"}
+)
 df.dtypes.value_counts()
-category    2
-category    1
-str         1
-Name: count, dtype: int64
 
-# `pandas.Series.describe` —  
+```
+
+
+# `pandas.Series.describe`
 
 Формирует описательную статистику распределения элементов `Series` (без учёта `NaN`). Состав метрик зависит от типа данных (`dtype`) ряда.
 
@@ -3452,3 +3406,1196 @@ rng.shuffle(items)
 
 * **Непрерывные и базовые:** `beta`, `chisquare`, `exponential`, `f`, `gamma`, `gumbel`, `laplace`, `logistic`, `lognormal`, `normal`, `pareto`, `power`, `rayleigh`, `standard_cauchy`, `standard_exponential`, `standard_gamma`, `standard_normal`, `standard_t`, `triangular`, `uniform`, `vonmises`, `wald`, `weibull`.
 * **Дискретные и многомерные:** `binomial`, `dirichlet`, `geometric`, `hypergeometric`, `logseries`, `multinomial`, `multivariate_hypergeometric`, `multivariate_normal`, `negative_binomial`, `noncentral_chisquare`, `noncentral_f`, `poisson`, `zipf`.
+
+# `pandas.DataFrame.iterrows`  
+
+Генерирует пары `(index, Series)` для строк `DataFrame`: индекс строки (метка или кортеж для `MultiIndex`) и данные строки в виде `Series` с индексом из столбцов таблицы. Из-за приведения типов внутри строки `dtypes` могут не сохраняться между строками; для скорости и сохранения типов предпочтительнее `itertuples()`.
+
+```python
+import pandas as pd
+
+df = pd.DataFrame([[1, 1.5]], columns=["int", "float"])
+
+for idx, row in df.iterrows():
+    print(idx, row["int"], row["float"])
+
+row_sample = next(df.iterrows())[1]
+row_sample.dtype
+# dtype('float64')
+df["int"].dtype
+# dtype('int64')
+
+```
+
+---
+
+## Возвращаемые значения и важные ограничения
+
+* **Формат итерации:** каждая итерация возвращает кортеж `(index, data)`, где `index` — метка строки (или кортеж меток при `MultiIndex`), а `data` — `Series` со столбцами `DataFrame` в качестве индекса.
+* **Потеря исходных `dtype`:** поскольку `Series` является одномерным объектом с единым `dtype`, значения разных столбцов одной строки приводятся к общему типу (например, `int` и `float` станут `float64`), поэтому `dtype` может меняться от строки к строке.
+* **Запрет изменения при обходе:** не изменяйте `DataFrame` или объект `row` во время итерации по `iterrows()`. В зависимости от типов данных возвращается копия, а не представление (`view`), поэтому запись в `row` может не отразиться на исходной таблице или вести себя непредсказуемо.
+
+---
+
+## Связанные методы обхода `DataFrame`
+
+* **`DataFrame.itertuples()`:** возвращает именованные кортежи (`namedtuple`) значений строк — обычно работает быстрее `iterrows()` и лучше сохраняет типы данных полей.
+* **`DataFrame.items()`:** итерирует по парам `(column_name, Series)` вдоль столбцов (сохраняя `dtype` каждого столбца).
+
+# `pandas.DataFrame.set_index`  
+
+Устанавливает индекс строк `DataFrame` на основе существующих столбцов или массивов подходящей длины (заменяя текущий индекс или дополняя его). По умолчанию возвращает новый `DataFrame`.
+
+```python
+import pandas as pd
+
+df = pd.DataFrame(
+    {
+        "month": [1, 4, 7, 10],
+        "year": [2012, 2014, 2013, 2014],
+        "sale": [55, 40, 84, 31],
+    }
+)
+
+# Один столбец в качестве индекса
+df.set_index("month")
+
+# Составной MultiIndex из нескольких столбцов
+df.set_index(["year", "month"])
+
+```
+
+---
+
+## Параметры и поведение
+
+* `keys` (метка, массив или список меток/массивов) — имя столбца, массив той же длины (`Series`, `Index`, `np.ndarray`, `Iterator`) или их комбинация в списке для построения `Index` либо `MultiIndex`.
+* `drop` (`bool`, по умолчанию `True`) — удаляет столбцы, использованные для индекса, из таблицы; при `False` оставляет их в столбцах.
+* `append` (`bool`, по умолчанию `False`) — при `True` добавляет новые уровни к текущему индексу; при `False` заменяет текущий индекс.
+* `inplace` (`bool`, по умолчанию `False`) — изменяет объект на месте (`True`) или возвращает новый (`False`). Устарел с версии `3.1.0` и будет удалён в `pandas 4.0` (согласно PDEP-8).
+* `verify_integrity` (`bool`, по умолчанию `False`) — проверяет новый индекс на дубликаты. Устарел с версии `3.0.0` и будет удалён в будущей версии; вместо него проверяйте `result.index.is_unique` напрямую.
+* **Частота (`freq`) временных индексов:** столбцы и `Series` не хранят `freq`, поэтому при создании `DatetimeIndex` или `TimedeltaIndex` из столбца `freq` будет `None` (при необходимости задайте `.index.freq` вручную). Если передать готовый индекс в `keys`, его `freq` сохраняется.
+
+---
+
+## Примеры: массивы, `Series` и `append`
+
+```python
+s = pd.Series([1, 2, 3, 4])
+
+# MultiIndex из Index и столбца
+df.set_index([pd.Index([1, 2, 3, 4]), "year"])
+
+# MultiIndex из двух Series
+df.set_index([s, s**2])
+
+# Добавление уровня к существующему индексу
+df.set_index("month").set_index("year", append=True)
+#              sale
+# month  year
+# 1      2012    55
+# 4      2014    40
+# 7      2013    84
+# 10     2014    31
+
+```
+
+---
+
+## Связанные методы
+
+* **`DataFrame.reset_index()`** — обратная операция: переносит уровни индекса в столбцы и возвращает стандартный числовой индекс.
+* **`DataFrame.reindex()` / `DataFrame.reindex_like()**` — выравнивает или расширяет объект под заданный индекс/оси.
+
+# Индексация и выборка данных (`[]`, `.loc`, `.iloc`, `.select()`, доступ по атрибуту)  
+
+В `pandas` выборка и присваивание срезов выполняются через оператор `[]`, доступ по атрибуту (`.col`), метод `DataFrame.select()` и явные аксессоры по осям **`.loc`** (по меткам и булевым маскам) и **`.iloc`** (по целым позициям и булевым маскам). В продакшен-коде предпочтительны оптимизированные аксессоры `.loc` и `.iloc`.
+
+```python
+import numpy as np
+import pandas as pd
+
+dates = pd.date_range("2000-01-01", periods=8)
+df = pd.DataFrame(
+    np.arange(32, dtype=float).reshape(8, 4),
+    index=dates,
+    columns=["A", "B", "C", "D"],
+)
+
+df.loc[dates[0] : dates[2], ["A", "C"]]
+df.iloc[0:3, [0, 2]]
+
+```
+
+---
+
+## Аксессоры `.loc` и `.iloc`
+
+* **`.loc` (метки и булевы массивы):** поднимает `KeyError`, если запрошенные метки отсутствуют. Поддерживает одиночную метку (например, `5` или `'a'` — трактуется как метка индекса, а не позиция), список/массив меток, срез меток `'a':'f'` (оба конца включены, если присутствуют в индексе), булев массив (`NA` трактуются как `False`), вызываемый объект (`callable(obj)`) и кортеж индексов осей `(row_idx, col_idx)`.
+* **`.iloc` (позиции `0..n-1` и булевы массивы):** поднимает `IndexError` при выходе за границы, кроме срезов (по правилам Python/NumPy). Поддерживает целое число, список/массив целых, срез целых `1:7`, булев массив (`NA` трактуются как `False`), `callable(obj)` и кортеж позиций `(row_pos, col_pos)`.
+* **Вызываемые объекты (`callable`):** передаются в `.loc`, `.iloc` и `[]` как функция от вызывающего `Series`/`DataFrame`. Распаковка кортежа ключей на оси выполняется до вызова `callable`, поэтому вернуть кортеж `(row_indexer, col_indexer)` из одного `callable` для одновременной индексации двух осей нельзя.
+* **Пропущенные оси:** не указанные оси считаются равными `:` (например, `df.loc['a']` эквивалентно `df.loc['a', :]`).
+
+---
+
+## Базовая индексация через `[]` и размерность результата
+
+* **Скалярная метка** у `Series` (`s[label]`) возвращает скаляр; **имя столбца** у `DataFrame` (`df[colname]`) возвращает `Series`.
+* **Список меток** у `DataFrame` (`df[[colname]]` или `df[list_of_colnames]`) возвращает `DataFrame` с нужным порядком столбцов (при отсутствии столбца возникает ошибка).
+* **Поведение в `.loc`:** список меток сохраняет ось (даже из одного элемента, например `df.loc[:, ["A"]]` возвращает `DataFrame`), а скалярная метка уменьшает размерность при уникальных метках оси (при дубликатах на оси `.loc[:, "A"]` вернёт `DataFrame`).
+* **Срезы через `[]`:** в `Series` работают как в `ndarray` (`s[:5]`, `s[::2]`, `s[::-1]`; при вещественном индексе срез работает по позиции); в `DataFrame` срез `df[:3]` или `df[::-1]` выбирает строки.
+
+```python
+s = pd.Series(np.arange(5), index=list("abcde"))
+s.loc[["a", "c", "e"]]
+# a    0
+# c    2
+# e    4
+# dtype: int64
+
+df_rc = pd.DataFrame(np.arange(25).reshape(5, 5), index=list("abcde"), columns=list("abcde"))
+df_rc.loc[["a", "c", "e"], ["b", "d"]]
+
+```
+
+---
+
+## Выравнивание при присваивании, `DataFrame.select()` и доступ по атрибуту
+
+* **Выравнивание осей при записи:** при присваивании через `.loc` выполняется выравнивание по осям до записи — поэтому `df.loc[:, ["B", "A"]] = df[["A", "B"]]` не меняет столбцы местами. Для перестановки значений столбцов через `.loc` передают сырой массив `.to_numpy()`, а через `.iloc` выравнивание осей не выполняется (`df.iloc[:, [1, 0]] = df[["A", "B"]]` изменяет данные). Присваивание словаря строке поддерживается, например `df.iloc[1] = {"A": 9.0, "B": 99.0}`.
+* **`DataFrame.select()`:** метод для цепочек операций — выбирает столбцы по аргументам или списку, а также поддерживает вычисляемые столбцы через выражения `pd.col(...)` или `callable` (позиционные сохраняют исходное имя, именованные задают новое имя, последующие могут ссылаться на уже вычисленные в том же вызове, включая перезапись одноимённых столбцов с возможностью дублирования имён столбцов).
+* **Доступ по атрибуту (`.attr`):** позволяет читать или изменять существующий элемент `Series` или существующий столбец `DataFrame`, если имя — корректный идентификатор Python и не конфликтует с методами или служебными именами (`index`, `major_axis`, `minor_axis`, `items`). Создание нового столбца через `df.new_col = ...` создаёт атрибут и вызывает `UserWarning` — для новых столбцов используйте `df["new_col"] = ...`.
+
+```python
+df.select("A", pd.col("B") * 2, C=pd.col("A") + pd.col("B"), D=pd.col("C") > 0)
+
+# Обмен значений столбцов через .loc с .to_numpy()
+df_swap = df[["A", "B"]].copy()
+df_swap.loc[:, ["B", "A"]] = df_swap[["A", "B"]].to_numpy()
+
+```
+# Выборка по меткам (`.loc`), по позиции (`.iloc`), через `callable` и `reindex`  
+
+Аксессор `.loc` работает строго по меткам индекса и булевым маскам (включая оба конца среза при наличии меток в индексе), `.iloc` — по 0-базированным целым позициям (с полуоткрытыми срезами в стиле Python/NumPy), а `callable` позволяет подставлять динамические индексы в цепочках операций.
+
+```python
+import numpy as np
+import pandas as pd
+
+dfl = pd.DataFrame(
+    np.arange(20, dtype=float).reshape(5, 4),
+    columns=list("ABCD"),
+    index=pd.date_range("2013-01-01", periods=5),
+)
+
+# Строковое представление дат приводится к границе DatetimeIndex
+dfl.loc["2013-01-02" : "2013-01-04", ["A", "C"]]
+
+```
+
+---
+
+## Выборка по меткам (`.loc`) и срезы
+
+* **Строгая совместимость типов:** срезы с несовместимыми/неконвертируемыми типами (например, `dfl.loc[2:3]` при `DatetimeIndex`) вызывают `TypeError`, а отсутствующие метки при прямом обращении — `KeyError`. Строковые даты в срезах `DatetimeIndex` конвертируются в границы индекса.
+* **Включённые границы:** в `.loc[start:stop]` включаются и `start`, и `stop`, если они присутствуют в индексе.
+* **Сортировка и дубликаты при срезах:** если границы отсутствуют в индексе, срез работает только для отсортированного индекса (выбирая элементы в диапазоне ранга между границами); на несортированном индексе при отсутствии хотя бы одной границы или при дубликатах на границах среза возникает ошибка.
+* **Шаг в срезе `.loc[start:stop:step]`:** `start` и `stop` задают границы по меткам (включительно), а `step` шагает по позициям внутри этого диапазона.
+* **Булевы маски:** значения `<Expansion term="pd.NA">Отсутствующее значение в типе данных `boolean`в`pandas`.</Expansion>` в булевом индексе трактуются как `False`.
+
+```python
+s_step = pd.Series(range(10), index=list("abcdefghij"))
+# Старт с 'b' (поз. 1), стоп на 'i' (поз. 8), шаг 2 по позициям -> 'b', 'd', 'f', 'h'
+s_step.loc["b":"i":2]
+
+```
+
+---
+
+## Выборка по позиции (`.iloc`), `callable` и комбинирование
+
+* **Границы и выход за пределы:** `.iloc` использует 0-базированную индексацию и полуоткрытые срезы `[start, stop)`. Срезы за пределами оси допустимы и могут вернуть пустой объект/ось, тогда как одиночный индекс или список с индексом вне диапазона вызывают `IndexError`.
+* **Вызываемые объекты (`callable`):** функция от одного аргумента (вызываемого `Series` или `DataFrame`), возвращающая допустимый индексатор. Удобна для цепочек методов без промежуточных переменных; распаковка кортежа `(rows, cols)` происходит до вызова `callable`, поэтому вернуть кортеж из одного `callable` для двух осей нельзя.
+* **Сочетание позиций и меток:** используйте `.index[[...]]` / `.columns.get_loc(...)` / `.columns.get_indexer([...])` для перевода позиций в метки или меток в позиции.
+
+```python
+df1 = pd.DataFrame(
+    np.arange(24, dtype=float).reshape(6, 4),
+    index=list("abcdef"),
+    columns=list("ABCD"),
+)
+
+# Цепочка с callable и перевод позиций/меток
+df1.loc[lambda d: d["A"] > 5, lambda d: ["A", "C"]]
+df1.loc[df1.index[[0, 2]], "A"]
+df1.iloc[[0, 2], df1.columns.get_indexer(["A", "B"])]
+
+```
+
+---
+
+## Выборка с отсутствующими ключами через `.reindex()`
+
+* **`.reindex(labels)`:** идиоматичный способ запросить набор меток, включая отсутствующие (для них подставляется `NaN`, что может изменить `dtype` результата на вещественный).
+* **Только существующие ключи с сохранением `dtype`:** `s.loc[s.index.intersection(labels)]`.
+* **Ограничение при дубликатах:** вызов `.reindex()` на оси с дублирующимися метками (включая результат `s.loc[s.index.intersection(labels)].reindex(labels)`, если в нём есть дубликаты) вызывает `ValueError`.
+
+```python
+s_re = pd.Series([1, 2, 3], index=[0, 1, 2])
+s_re.reindex([1, 2, 3])
+# 1    2.0
+# 2    3.0
+# 3    NaN
+# dtype: float64
+
+s_re.loc[s_re.index.intersection([1, 2, 3])]
+# 1    2
+# 2    3
+# dtype: int64
+
+```
+
+# Выборка случайных элементов, расширение осей, быстрый скалярный доступ, фильтрация, `isin`, `where`/`mask` и `query()`  
+
+Блок охватывает методы случайной выборки (`.sample()`), добавление новых ключей при присваивании, быстрый скалярный доступ (`.at`/`.iat`), булеву фильтрацию (`[]`, `.filter()`, `.isin()`), условную замену/маскирование (`.where()`, `.mask()`, `np.where()`, `np.select()`) и строковые выражения в `DataFrame.query()`.
+
+```python
+import numpy as np
+import pandas as pd
+
+s = pd.Series(np.arange(6))
+s.sample(n=3, random_state=42)
+
+```
+
+---
+
+## Случайная выборка (`.sample()`) и расширение при присваивании
+
+* **`.sample(n=None, frac=None, replace=False, weights=None, random_state=None, axis=None, ignore_index=False)`:** по умолчанию возвращает 1 строку; поддерживает выборку по столбцам (`axis=1`), с возвращением (`replace=True`) и взвешенный отбор (`weights` — список, массив, `Series` с выравниванием по индексу или имя столбца при `axis=0`). `NaN` в весах приравниваются к `0`, `inf` запрещены, веса нормализуются к сумме `1`.
+* **Расширение при присваивании (enlargement):** присваивание по несуществующему ключу через `.loc` (или `[]` для `Series`) добавляет новую строку или столбец, заполняя пропуски для несовпавших позиций значением `NaN`.
+
+```python
+df_w = pd.DataFrame({"col1": [9, 8, 7, 6], "weight_column": [0.5, 0.4, 0.1, 0]})
+df_w.sample(n=2, weights="weight_column", random_state=1)
+
+df_enlarge = pd.DataFrame({"A": [0, 2, 4], "B": [1, 3, 5]})
+df_enlarge.loc[:, "C"] = df_enlarge["A"]
+df_enlarge.loc[3] = 5
+
+```
+
+---
+
+## Быстрый скалярный доступ (`.at` / `.iat`) и булева фильтрация
+
+* **`.at[row_label, col_label]` и `.iat[row_pos, col_pos]`:** быстрый доступ и запись одного скалярного элемента по меткам или позициям (аналогично `.loc` и `.iloc` для скаляров). Расширение объекта через `.at` по отсутствующему ключу устарело — для новых ключей используйте `.loc`.
+* **Булевы маски и скобки:** используйте побитовые операторы `|` (или), `&` (и), `~` (не) и обязательно берите сравнения в скобки: `(df["A"] > 2) & (df["B"] < 3)`. В `.iloc` передаётся булев массив/`ndarray` (например, `s.values`), тогда как булева `Series` в `.iloc` вызывает `ValueError`.
+* **`DataFrame.filter()` / `Series.filter()`:** поддерживает булеву маску, `callable` или выражение `pd.col(...)` через параметр `cond` (позиционно или по имени), фильтрацию столбцов при `axis=1` и обработку пропусков маски через `na` (`False` по умолчанию, `True` или `"raise"`).
+
+```python
+df_bool = pd.DataFrame({"A": [1, 2, 3], "B": [4, 5, 6]}, index=list("abc"))
+mask_s = df_bool["A"] > 2
+
+df_bool.loc[mask_s, "B"]
+df_bool.iloc[mask_s.values, 1]
+df_bool.filter(pd.col("A") > 1)
+
+```
+
+---
+
+## Проверка вхождения (`.isin()`), `.where()`, `.mask()` и `.query()`
+
+* **`.isin(values)`:** для `Series` и `Index` возвращает булеву маску вхождения в `values`; у `MultiIndex` поддерживает параметр `level`. Для `DataFrame` принимает последовательность (маска той же формы) или словарь `{столбец: список_значений}`; комбинируется с `.any()` / `.all(axis=1)`.
+* **`.where(cond, other=nan, ...)` и `.mask(cond, other=nan, ...)`:** сохраняют исходную форму объекта. `.where()` оставляет значения там, где `cond` истинно, а в остальных местах подставляет `other` (по умолчанию `NaN`; поддерживает выравнивание по `axis` и `level` и `callable` для `cond` и `other`). `.mask()` действует противоположно: маскирует значения там, где `cond` истинно. Альтернативы для условного формирования столбцов — `np.where()` и `np.select()`.
+* **`DataFrame.query(expr)`:** фильтрует строки по строковому выражению. Если имя столбца совпадает с именем индекса, приоритет у столбца; обратиться к индексу можно через `index` (или `ilevel_0` при наличии столбца `index`).
+
+```python
+df_q = pd.DataFrame({"a": [1, 2, 3, 4], "b": [2, 3, 4, 5], "c": [3, 4, 5, 6]})
+df_q.query("(a < b) & (b < c)")
+
+df_q.where(df_q > 2, other=0)
+df_q.mask(df_q <= 2, other=-1)
+
+```
+
+# Синтаксис `query()` для `MultiIndex`, операторы и производительность, дубликаты и `.get()`  
+
+Метод `DataFrame.query()` поддерживает обращение к уровням `MultiIndex`, логические слова (`and`, `or`, `not`), цепочки сравнений и `in` / `not in` (аналог `.isin()`). Для поиска и удаления дубликатов используются `duplicated()` и `drop_duplicates()`, а для безопасного чтения по ключу с запасным значением — `.get()`.
+
+```python
+import numpy as np
+import pandas as pd
+
+idx = pd.MultiIndex.from_arrays(
+    [["red", "green", "red"], ["ham", "eggs", "ham"]],
+    names=["color", "food"],
+)
+df_mi = pd.DataFrame(np.arange(6, dtype=float).reshape(3, 2), index=idx, columns=["x", "y"])
+
+# Обращение к именованному уровню индекса как к столбцу
+df_mi.query('color == "red"')
+
+# Обращение к безымянному уровню по соглашению ilevel_<N>
+df_mi.index.names = [None, None]
+df_mi.query('ilevel_0 == "red"')
+
+```
+
+---
+
+## `MultiIndex` в `query()`, синтаксис и производительность
+
+* **Уровни `MultiIndex`:** именованные уровни доступны по имени напрямую (`color == "red"`), а безымянные — через `ilevel_0`, `ilevel_1` и так далее.
+* **Единый запрос для нескольких таблиц:** удобно применять одну строку выражения через `map(lambda frame: frame.query(expr), frames)` к набору `DataFrame` с общими именами столбцов или уровней индекса.
+* **Синтаксис и операторы:** поддерживаются цепочки сравнений (`0.0 <= a <= c <= 0.5`), слова `and`, `or`, `not` наряду с `&`, `|`, `~`, а также `in` / `not in` и `==` / `!=` со списком значений (`c == [1, 2]`, `a in b`). Сами операции `in` / `not in` выполняются в Python, тогда как совместимые подвыражения (например, `b + c + d` в `a in b + c + d`) вычисляются через `numexpr`.
+* **Производительность:** ускорение за счёт движка `numexpr` в `DataFrame.query()` заметно на крупных таблицах — ориентировочно от 100 000 строк и более.
+
+```python
+df_q = pd.DataFrame(
+    {
+        "a": list("aabbcc"),
+        "b": list("aaabbb"),
+        "c": [1, 2, 1, 2, 3, 1],
+        "d": [3, 0, 6, 2, 7, 8],
+        "flag": [True, False, True, False, True, False],
+    }
+)
+
+df_q.query("a in b and c < d and not flag")
+df_q.query("c == [1, 2]")
+
+```
+
+---
+
+## Дубликаты (`duplicated`, `drop_duplicates`) и метод `.get()`
+
+* **`duplicated(subset=None, keep='first')` и `drop_duplicates(subset=None, keep='first', ...)`:** определяют или удаляют повторяющиеся строки по всем столбцам или по указанному списку `subset`. Параметр `keep` задаёт целевые строки: `'first'` (по умолчанию — оставляет первое вхождение), `'last'` (оставляет последнее) или `False` (отмечает/удаляет все дубликаты).
+* **Дубликаты в индексе:** используйте `df.index.duplicated(keep=...)` и булеву индексацию `df[~df.index.duplicated()]`.
+* **Метод `.get(key, default=None)`:** работает на `Series` и `DataFrame` подобно `dict.get()` — возвращает значение по ключу `key` или `default`, если ключ отсутствует (без `KeyError`).
+
+```python
+df_dup = pd.DataFrame(
+    {
+        "a": ["one", "one", "two", "two", "three"],
+        "b": ["x", "y", "x", "y", "x"],
+        "c": [1, 2, 3, 4, 5],
+    }
+)
+
+df_dup.duplicated(["a", "b"])
+df_dup.drop_duplicates("a", keep="last")
+
+df_idx_dup = pd.DataFrame({"val": [10, 20, 30]}, index=["k1", "k1", "k2"])
+df_idx_dup[~df_idx_dup.index.duplicated()]
+
+s_get = pd.Series([1, 2, 3], index=["a", "b", "c"])
+s_get.get("x", default=-1)
+# -1
+
+```
+# Поиск по парам меток, объекты `Index`, управление индексом и присваивание  
+
+Блок охватывает выборку значений по парам `(row_label, col_label)` вместо удалённого `DataFrame.lookup()`, работу с `Index` и `MultiIndex`, установку/сброс индекса, правило Copy-on-Write в `pandas 3.0` и различия между заменой столбца и записью на месте.
+
+```python
+import numpy as np
+import pandas as pd
+
+# Поиск по парам меток для однородных столбцов через NumPy
+def pd_lookup_hom(df, row_labels, col_labels):
+    rows = df.index.get_indexer(row_labels)
+    df = df.loc[:, sorted(set(col_labels))]
+    cols = df.columns.get_indexer(col_labels)
+    return df.to_numpy()[rows, cols]
+
+```
+
+---
+
+## Поиск значений по парам меток строк и столбцов
+
+* **`DataFrame.lookup()` удалён:** метод устарел в `1.2.0` и удалён в `2.0.0`.
+* **Однородные столбцы (`pd_lookup_hom`):** быстрее всего получить позиции через `.get_indexer(...)`, взять подмножество столбцов и проиндексировать `df.to_numpy()[rows, cols]`.
+* **Разнородные столбцы (`pd_lookup_het`):** сначала сужают строки и столбцы через `.take(np.unique(...))` без лишних преобразований в NumPy, затем вычисляют линейный индекс `flat_index = rows + cols * len(sub)` по `sub.melt()["value"]`.
+
+---
+
+## Объекты `Index`, `MultiIndex` и операции `set_index` / `reset_index`
+
+* **`pd.Index` и метаданные:** ведёт себя как упорядоченное мультимножество (допускает дубликаты); поддерживает явный `dtype` (`"string"`, `"int8"`, `"float32"` и др.) и `name`. Методы `.rename(...)`, `.set_names(...)`, `.set_levels(...)`, `.set_codes(...)` по умолчанию возвращают копию (поддерживают аргумент `level` для `MultiIndex`).
+* **Теоретико-множественные операции:** `.union()`, `.intersection()`, `.difference()`, `.symmetric_difference()` возвращают отсортированный по возрастанию `Index`; при объединении `int` и `float` целые приводятся к `float64`.
+* **Пропуски в `Index`:** допустимы (`NaN`, `NaT`), но нежелательны из-за неявного исключения в ряде операций; заполняются через `.fillna(value)`.
+* **`set_index()` и `reset_index()`:** `set_index(keys, drop=True, append=False)` задаёт новый `Index` или `MultiIndex` (или добавляет уровни при `append=True`). `reset_index(level=..., drop=False)` переносит уровни индекса в столбцы или отбрасывает их при `drop=True`. Произвольный индекс можно назначить напрямую через `df.index = ...`.
+
+```python
+idx1 = pd.Index([0, 1, 2])
+idx2 = pd.Index([0.5, 1.5])
+idx1.union(idx2)
+# Index([0.0, 0.5, 1.0, 1.5, 2.0], dtype='float64')
+
+data = pd.DataFrame({"a": ["bar", "foo"], "b": ["one", "two"], "val": [1, 2]})
+frame = data.set_index(["a", "b"])
+frame.reset_index(level="b")
+
+```
+
+---
+
+## Copy-on-Write (`pandas 3.0`), выравнивание `Series` и сохранение `dtype`
+
+* **Цепочечная индексация при записи:** в `pandas 3.0` по умолчанию включён Copy-on-Write, поэтому присваивание через цепочечную индексацию не работает.
+* **Выравнивание `Series` по индексу:** при присваивании `Series` (`df[col] = s` или `df.loc[:, col] = s`) значения сопоставляются по меткам индекса `DataFrame`, а не по позиции; отсутствующие метки получают `NaN`. Для позиционного переноса значений без выравнивания используйте `.to_numpy()` или `.reindex(df.index)`.
+* **Замена столбца vs запись на месте:** `df[col] = value` заменяет столбец и выводит новый `dtype` из `value`, из-за чего у `ExtensionDtype` (`category`, `Int64`, `boolean`, `string`) исходный тип может измениться. `df.loc[:, col] = value` (и `df.iloc[:, i] = value`) обновляет значения на месте, сохраняя существующий `dtype` столбца и поднимая `TypeError` при несовместимом значении.
+
+```python
+df_ext = pd.DataFrame({"a": pd.array([1, 2], dtype="Int64")})
+
+# Запись на месте сохраняет nullable dtype Int64
+df_ext.loc[:, "a"] = 5
+df_ext.dtypes["a"]
+# Int64Dtype()
+
+```
+# `pandas.DataFrame.info`  
+
+Выводит в консоль (или в переданный буфер) краткую сводку по `DataFrame`: тип и размер индекса, список столбцов, число непустых (`non-NA`) значений, типы `dtype`, сводку по типам и оценку объёма памяти. Возвращает `None`.
+
+```python
+import pandas as pd
+
+df = pd.DataFrame(
+    {
+        "int_col": [1, 2, 3, 4, 5],
+        "text_col": ["alpha", "beta", "gamma", "delta", "epsilon"],
+        "float_col": [0.0, 0.25, 0.5, 0.75, 1.0],
+    }
+)
+
+df.info()
+
+```
+
+---
+
+## Параметры и поведение `DataFrame.info`
+
+* `verbose` (`bool`, опционально) — выводить ли подробный список столбцов (`True`) или только краткую сводку по количеству столбцов и типам (`False`). По умолчанию опирается на `pd.options.display.max_info_columns`.
+* `buf` (записываемый буфер, по умолчанию `sys.stdout`) — куда направлять вывод (например, `io.StringIO()` для захвата строки и записи в файл).
+* `max_cols` (`int`, опционально) — порог числа столбцов, после которого подробный вывод переключается на сокращённый. По умолчанию берётся из `pd.options.display.max_info_columns`.
+* `memory_usage` (`bool` или `'deep'`, опционально) — показывать ли оценку памяти элементов таблицы вместе с индексом (по умолчанию `pd.options.display.memory_usage`). Значение `True` выводит оценку в двоичных единицах по `dtype` и числу строк; `False` скрывает блок памяти; `'deep'` выполняет глубокую интроспекцию реального потребления памяти (дороже по вычислениям).
+* `show_counts` (`bool`, опционально) — показывать ли число непустых значений (`Non-Null Count`). По умолчанию показывается только если размер таблицы меньше порогов `pd.options.display.max_info_rows` и `pd.options.display.max_info_columns`; `True` включает всегда, `False` отключает всегда.
+
+---
+
+## Примеры: буфер вывода и глубокая оценка памяти
+
+```python
+import io
+import numpy as np
+
+# Запись вывода df.info() в строку и файл
+buffer = io.StringIO()
+df.info(buf=buffer)
+info_text = buffer.getvalue()
+
+# Глубокая оценка памяти на большом DataFrame
+big_df = pd.DataFrame(
+    {
+        "c1": np.random.choice(["a", "b", "c"], size=100_000),
+        "c2": np.random.choice(["x", "y", "z"], size=100_000),
+    }
+)
+big_df.info(memory_usage="deep")
+
+```
+
+---
+
+## Связанные методы
+
+* **`DataFrame.describe()`** — вычисляет описательные статистики (среднее, квантили, счётчики и др.) по столбцам.
+* **`DataFrame.memory_usage()`** — возвращает объём памяти по каждому столбцу (и индексу) в виде `Series` вместо текстового отчёта.
+
+# `pandas.DataFrame.memory_usage`  
+
+Возвращает `Series` с потреблением памяти в байтах по каждому столбцу (и опционально по индексу). Используется в `DataFrame.info()` по умолчанию; скрыть блок памяти в `info()` можно через `pd.options.display.memory_usage = False`.
+
+```python
+import numpy as np
+import pandas as pd
+
+dtypes = ["int64", "float64", "complex128", "object", "bool"]
+data = {t: np.ones(shape=5000, dtype=int).astype(t) for t in dtypes}
+df = pd.DataFrame(data)
+
+df.memory_usage()
+# Index           132
+# int64         40000
+# float64       40000
+# complex128    80000
+# object        40000
+# bool           5000
+# dtype: int64
+
+```
+
+---
+
+## Параметры и поведение `DataFrame.memory_usage`
+
+* `index` (`bool`, по умолчанию `True`) — при `True` добавляет потребление памяти индекса первым элементом (`Index`) возвращаемой `Series`; при `False` возвращает только столбцы.
+* `deep` (`bool`, по умолчанию `False`) — при `False` для столбцов типа `object` учитывается только размер указателей/буфера без глубокой оценки объектов Python. При `True` выполняется глубокая интроспекция элементов `object` для оценки реального потребления памяти на уровне системы/интерпретатора.
+
+---
+
+## Примеры: `index=False`, `deep=True` и `Categorical`
+
+```python
+# Без учёта индекса
+df.memory_usage(index=False)
+
+# Глубокая оценка памяти для object-столбцов
+df.memory_usage(deep=True)
+# Index            132
+# int64          40000
+# float64        40000
+# complex128     80000
+# object        180000
+# bool            5000
+# dtype: int64
+
+# Экономия памяти для столбца с повторяющимися значениями через category
+df["object"].astype("category").memory_usage(deep=True)
+# 5140
+
+```
+
+---
+
+## Связанные методы и объекты
+
+* **`ndarray.nbytes`** — объём памяти в байтах, занимаемый элементами массива NumPy.
+* **`Series.memory_usage()`** — объём памяти отдельного `Series`.
+* **`Categorical`** — компактное представление для столбцов с большим числом повторяющихся значений.
+* **`DataFrame.info()`** — текстовая сводка по таблице, включающая оценку памяти.
+
+# `pandas.to_numeric`  
+
+Преобразует аргумент (скаляр, список, кортеж, одномерный массив, `Index` или `Series`) в числовой тип. Уже числовой `dtype` сохраняется; для прочих значений по умолчанию выбираются `int64` или `float64` (либо `uint64` для крупных положительных целых скаляров).
+
+```python
+import pandas as pd
+
+s = pd.Series(["1.0", "2", -3])
+pd.to_numeric(s)
+# 0    1.0
+# 1    2.0
+# 2   -3.0
+# dtype: float64
+
+pd.to_numeric(pd.Series(["apple", "1.0", "2"]), errors="coerce")
+# 0    NaN
+# 1    1.0
+# 2    2.0
+# dtype: float64
+
+```
+
+---
+
+## Параметры и поведение
+
+* `arg` (скаляр, `list`, `tuple`, 1D-массив, `Index` или `Series`) — преобразуемый объект. Вложенные списки или неподдерживаемые типы (например, `dict`) вызывают `TypeError`.
+* `errors` (`'raise'` или `'coerce'`, по умолчанию `'raise'`) — при `'raise'` выбрасывает `ValueError` на нечисловых значениях; при `'coerce'` заменяет нераспознанные значения на `NaN` (или `pd.NA` при заданном `dtype_backend`).
+* `downcast` (`'integer'`, `'signed'`, `'unsigned'`, `'float'`, по умолчанию `None`) — приводит результат к наименьшему подходящему числовому типу (`int8+` для `'integer'`/`'signed'`, `uint8+` для `'unsigned'`, `float32+` для `'float'`), но только если целевой тип строго меньше текущего по размеру. Ошибки приведения при `downcast` не подавляются параметром `errors`.
+* `dtype_backend` (`'numpy_nullable'` или `'pyarrow'`, добавлен в `2.0`) — выбирает бэкенд nullable-типов (`Int8`, `Float32`, `pd.NA` при `'coerce'` или бэкенд PyArrow; для скаляров при `'pyarrow'` возвращается Python-скаляр).
+
+---
+
+## Ограничения точности и возвращаемый тип
+
+* **Крупные числа:** числа меньше `np.iinfo(np.int64).min` (`-9223372036854775808`) или больше `np.iinfo(np.uint64).max` (`18446744073709551615`) при хранении в `ndarray`/`Series` могут приводиться к `float` с потерей точности.
+* **Тип результата:** сохраняет `Series` для `Series`, `Index` для `Index`, возвращает скаляр для скаляра (`np.int64`/`np.uint64`/`np.float64` или Python-скаляр при `dtype_backend="pyarrow"`), либо массив соответствующего бэкенда.
+
+```python
+# Downcast и работа с nullable-типами
+s_int = pd.Series([1, 2, 3], dtype="Int64")
+pd.to_numeric(s_int, downcast="integer")
+# dtype: Int8
+
+pd.to_numeric(["1", "2", "3"], downcast="unsigned")
+# array([1, 2, 3], dtype=uint8)
+
+```
+
+---
+
+## Связанные функции и методы
+
+* **`DataFrame.astype()` / `ndarray.astype()**` — явное приведение к заданному `dtype`.
+* **`pd.to_datetime()` / `pd.to_timedelta()**` — парсинг строк/значений в даты и временные интервалы.
+* **`DataFrame.convert_dtypes()`** — автоматический перевод столбцов в подходящие nullable-типы.
+
+# `pandas.Categorical`  
+
+Представляет категориальную переменную с ограниченным набором допустимых значений (`categories`) и опциональным порядком (`ordered`). Все значения либо входят в `categories`, либо равны `NaN` (в `.codes` пропуски кодируются значением `-1`). Арифметические операции (сложение, деление и т. п.) не поддерживаются, а порядок задаётся списком категорий, а не лексикографически.
+
+```python
+import numpy as np
+import pandas as pd
+
+c = pd.Categorical(["a", "b", "c", "a"], categories=["c", "b", "a"], ordered=True)
+c.categories
+# Index(['c', 'b', 'a'], dtype='str')
+c.codes
+# array([2, 1, 0, 2], dtype=int8)
+c.min()
+# 'c'
+
+```
+
+---
+
+## Параметры, атрибуты и ошибки
+
+* **`values`** (массив/последовательность) — исходные значения. Если заданы `categories`, значения вне них превращаются в `NaN`.
+* **`categories`** (`Index`-подобный объект уникальных значений, опционально) — задаёт набор категорий; при `None` берётся из уникальных элементов `values` (отсортированных при возможности, иначе в порядке появления).
+* **`ordered`** (`bool`, по умолчанию `False`) — включает упорядоченность; при `ordered=True` поддерживаются сравнения, сортировка по порядку категорий и методы вроде `.min()` / `.max()`.
+* **`dtype`** (`CategoricalDtype`, опционально) — готовый экземпляр `CategoricalDtype`.
+* **`copy`** (`bool`, по умолчанию `True`) — копировать ли данные, если коды не изменились.
+* **Атрибуты:** `.categories`, `.codes` (`NaN` обозначается кодом `-1`), `.ordered`, `.dtype`.
+* **Исключения:** `ValueError` при некорректных категориях или присваивании значения вне `categories`; `TypeError` при `ordered=True` без `categories`, если значения нельзя отсортировать.
+
+---
+
+## Основные методы `Categorical`
+
+* **Создание из кодов:** `Categorical.from_codes(codes, categories=None, ordered=None, dtype=None)`.
+* **Управление упорядоченностью:** `.as_ordered()`, `.as_unordered()`.
+* **Изменение набора и порядка категорий:** `.set_categories(...)`, `.rename_categories(...)`, `.reorder_categories(...)`, `.add_categories(...)`, `.remove_categories(...)`, `.remove_unused_categories()`.
+* **Преобразования:** `.map(mapper, na_action=None)` — отображение категорий; `__array__(dtype=None, copy=None)` — интерфейс массива NumPy.
+
+```python
+c_na = pd.Categorical([1, 2, 3, 1, np.nan])
+c_na.codes
+# array([ 0,  1,  2,  0, -1], dtype=int8)
+
+c_mod = pd.Categorical(["a", "b", "a"], categories=["a", "b", "c"])
+c_mod.remove_unused_categories()
+# Categories (2, str): ['a', 'b']
+
+```
+
+---
+
+## Связанные классы
+
+* **`CategoricalDtype`** — объект типа категориальных данных.
+* **`CategoricalIndex`** — индекс на базе `Categorical`.
+
+# Категориальные данные (`category`, `CategoricalDtype` и аксессор `.cat`)  
+
+Тип `category` (аналог `factor` в R) хранит ограниченное число возможных значений (`categories`) в виде массива категорий и целочисленных кодов (`.codes`), указывающих на категорию. Пропуски в данных (`np.nan`, `None`) не входят в `categories` и кодируются индексом `-1`. Арифметические операции над категориальными значениями не поддерживаются, а порядок при сортировке и сравнениях задаётся порядком элементов в `categories`, а не лексикографически.
+
+```python
+import pandas as pd
+
+s = pd.Series(["a", "b", "c", "a"], dtype="category")
+s.cat.categories
+# Index(['a', 'b', 'c'], dtype='str')
+s.cat.ordered
+# False
+
+```
+
+---
+
+## Создание, `CategoricalDtype` и отличия от `factor` в R
+
+* **Способы создания:** `dtype="category"` при создании `Series` или `DataFrame` (в `DataFrame` категории выводятся отдельно по каждому столбцу), `.astype("category")` или `CategoricalDtype(...)`, `pd.cut()`, а также передача объекта `pd.Categorical` или `pd.Categorical.from_codes(codes, categories=...)`.
+* **Согласованность категорий между столбцами:** при передаче `CategoricalDtype(categories=..., ordered=...)` в `astype()` все столбцы получают единый набор и порядок категорий (для таблицы целиком категории можно собрать через `pd.unique(df.to_numpy().ravel())`).
+* **Отличия от `factor` в R:** категории сохраняют исходный тип значений (не приводятся принудительно к строкам), при создании нет отдельного аргумента переименования меток (для этого используется `.cat.rename_categories()`), а неупорядоченный тип `category` по умолчанию не задаёт порядок (`ordered=False`).
+* **Возврат к исходным данным и `.describe()`:** обратное приведение выполняется через `.astype(original_dtype)` или `np.asarray(s)`. Вызов `.describe()` для `category` возвращает `count`, `unique`, `top` и `freq` аналогично строковым данным.
+
+```python
+from pandas.api.types import CategoricalDtype
+
+cat_type = CategoricalDtype(categories=["b", "c", "d"], ordered=True)
+s_cat = pd.Series([None, "b", "c", None]).astype(cat_type)
+
+# Равенство CategoricalDtype: при ordered=False порядок категорий не учитывается,
+# но учитывается categories_dtype
+CategoricalDtype(["a", "b"], ordered=False) == CategoricalDtype(["b", "a"], ordered=False)
+# True
+
+```
+
+---
+
+## Работа с категориями через аксессор `.cat`
+
+* **`s.cat.categories` и `s.unique()`:** `.cat.categories` возвращает все объявленные категории в заданном порядке; `.unique()` возвращает только фактически присутствующие категории в порядке их первого появления.
+* **Переименование и объединение:** `.cat.rename_categories(new_categories)` принимает список или словарь; категории должны быть уникальными и не содержать `NaN` (`ValueError`). Чтобы объединить несколько категорий в одну, сначала замените значения через `.replace(...)`, затем удалите неиспользуемые категории через `.cat.remove_unused_categories()`.
+* **Добавление, удаление и замена шкалы:** `.cat.add_categories(...)` добавляет категории; `.cat.remove_categories(...)` удаляет их, заменяя соответствующие значения на `np.nan`; `.cat.remove_unused_categories()` убирает неиспользуемые категории; `.cat.set_categories(new_categories)` задаёт новый набор за один шаг (опущенные или несовпавшие по типу/написанию значения превращаются в `NaN`).
+
+```python
+s_mod = pd.Series(["one", "two", "four", "-"], dtype="category")
+s_mod = s_mod.cat.set_categories(["one", "two", "three", "four"])
+# '-' заменяется на NaN, так как отсутствует в новом списке категорий
+
+s_merged = pd.Series(["a", "b", "c", "a"], dtype="category")
+s_merged = s_merged.replace({"a": "b"}).cat.remove_unused_categories()
+
+```
+# Упорядочивание, сравнения, операции, индексация и объединение `category`  
+
+Упорядоченные категориальные данные (`ordered=True`) определяют логический порядок сортировки, сравнений и экстремумов (`.min()`, `.max()`) по списку `categories`, а не по лексикографическому или числовому порядку значений. На неупорядоченных категориях (`ordered=False`) `.min()`, `.max()` и арифметические/медианные операции вызывают `TypeError`, но доступна сортировка по позициям категорий.
+
+```python
+import pandas as pd
+from pandas.api.types import CategoricalDtype
+
+s = pd.Series([1, 2, 3, 1], dtype="category").cat.set_categories([2, 3, 1], ordered=True)
+s.sort_values()
+# 1    2
+# 2    3
+# 0    1
+# 3    1
+# dtype: category
+# Categories (3, int64): [2 < 3 < 1]
+
+s.min(), s.max()
+# (np.int64(2), np.int64(1))
+
+```
+
+---
+
+## Сортировка, переупорядочивание и сравнения
+
+* **Переключение порядка:** `.cat.as_ordered()` и `.cat.as_unordered()` возвращают новый объект (если не задано `inplace`).
+* **`.cat.reorder_categories(new_categories, ordered=...)` vs `.cat.set_categories(...)`:** `reorder_categories()` требует точного совпадения множества категорий без добавления или удаления и меняет порядок сортировки, не переименовывая значения; `set_categories()` пересобирает набор категорий целиком.
+* **Арифметика и агрегаты:** арифметические операции (`+`, `-`, `*`, `/`) и операции на их основе (например, `.median()` при чётной длине) для `Categorical` вызывают `TypeError`.
+* **Правила сравнений:**
+* Равенство (`==`, `!=`) работает со скаляром, последовательностью той же длины и другим `Categorical` (при `ordered=False` порядок категорий не учитывается).
+* Порядковые сравнения (`>`, `>=`, `<`, `<=`) работают только со скаляром или с другим `Categorical` при `ordered=True` и одинаковых категориях; для сравнения значений с обычным массивом используйте `np.asarray(cat) > arr`.
+
+
+
+```python
+dfs = pd.DataFrame(
+    {
+        "A": pd.Categorical(list("bbeebbaa"), categories=["e", "a", "b"], ordered=True),
+        "B": [1, 2, 1, 2, 2, 1, 2, 1],
+    }
+)
+dfs.sort_values(by=["A", "B"])
+
+```
+
+---
+
+## Операции, аксессоры `.str`/`.dt`, выборка и запись
+
+* **Неиспользуемые категории в агрегатах:** `.value_counts()`, `.groupby(..., observed=False)` и `pd.pivot_table(..., observed=False)` включают категории, отсутствующие в выборке.
+* **`.str` и `.dt`:** работают, если категории подходящего типа, и возвращают результат того же типа, что и для обычной `Series` соответствующего типа (вычисления идут по категориям, что может ускорять обработку при сильной повторяемости).
+* **Индексация и запись:** срезы столбцов/таблицы (например, `df.loc["h":"j", "cats"]` или `df.iloc[2:4, :]`) сохраняют `category`; выбор одной строки (`df.loc["h", :]`) даёт `Series` с `dtype=object`, а одиночный элемент (`df.iat[0, 0]`) — само значение (для `Series` длины 1 с `category` передайте список `["h"]`). При записи через `.loc`/`.iloc` новое значение должно быть в `categories` и (при присваивании другого `Categorical`) совпадать по категориям. Полная замена столбца `df["cats"] = ...` пересчитывает `dtype` по присвоенному значению.
+
+```python
+str_cat = pd.Series(["a", "a", "b", "b"], dtype="category")
+str_cat.str.contains("a")
+# 0     True
+# 1     True
+# 2    False
+# 3    False
+# dtype: bool
+
+# Сохранение category для одной строки через список меток
+df_m = pd.DataFrame({"cats": str_cat}, index=list("abcd"))
+df_m.loc[["a"], "cats"]
+# a    a
+# Name: cats, dtype: category
+# Categories (2, str): ['a', 'b']
+
+```
+
+---
+
+## Объединение (`concat`, `union_categoricals`) и ввод-вывод
+
+* **`pd.concat()` и `union_categoricals()`:** при конкатенации категориальных объектов с одинаковыми категориями сохраняется `category`; при разных категориях по умолчанию тип выводится по значениям категорий (например, `str` или `float64`), если не передать `union_categories=True` или не вызвать `.astype("category")`. Функция `union_categoricals(to_union, sort_categories=False, ignore_order=False)` объединяет списки `Categorical`/`Series`/`CategoricalIndex` в `Categorical` и может перекодировать внутренние `.codes`.
+* **CSV и SQL:** `to_csv()` и `to_sql()` не сохраняют метаданные `Categorical` и порядок категорий — при чтении (`read_csv()`) столбец нужно заново привести к `category` и задать `categories` (и при необходимости `ordered=True`).
+
+```python
+from pandas.api.types import union_categoricals
+
+c1 = pd.Categorical(["b", "c"])
+c2 = pd.Categorical(["a", "b"])
+union_categoricals([c1, c2], sort_categories=True)
+# ['b', 'c', 'a', 'b']
+# Categories (3, str): ['a', 'b', 'c']
+
+```
+# Пропуски в `category`, отличия от `factor` в R, подводные камни и `CategoricalIndex`  
+
+В `category` пропуски (`np.nan`) хранятся только в значениях (в `.cat.codes` им соответствует код `-1`) и не включаются в список категорий; стандартные методы `isna()`, `fillna()` и `dropna()` работают как обычно. Тип `category` не является нативным `np.dtype`, поэтому NumPy не распознаёт `'category'` напрямую, а память экономится сильнее всего при малой доле уникальных категорий относительно длины данных.
+
+```python
+import numpy as np
+import pandas as pd
+
+s = pd.Series(["a", "b", np.nan, "a"], dtype="category")
+s.cat.codes
+# 0    0
+# 1    1
+# 2   -1
+# 3    0
+# dtype: int8
+
+pd.isna(s)
+s.fillna("a")
+
+```
+
+---
+
+## Пропуски и отличия от `factor` в R
+
+* **Пропуски в `category`:** `NaN` не допускается в `categories`, но может быть значением (`codes == -1`); методы `isna()`, `fillna()`, `dropna()` работают штатно.
+* **Отличия от `factor` в R:**
+* категории в `pandas` могут иметь любой `dtype`, а не только строковый;
+* метки нельзя задать/переименовать при создании — для этого служит `.cat.rename_categories(...)`;
+* передача существующего категориального объекта в конструктор не удаляет неиспользуемые категории и сохраняет эквивалентность;
+* `NaN` не входит в `categories`, но присутствует в значениях.
+
+
+
+---
+
+## Подводные камни (`Gotchas`)
+
+* **Память:** объём `Categorical` пропорционален размеру/числу категорий плюс длине данных, а у `object` — размеру объектов, умноженному на длину данных. Если число категорий близко к длине последовательности, выигрыш в памяти уменьшается или исчезает.
+* **Не является `np.dtype`:** `np.dtype("category")` и `np.dtype(categorical_dtype)` вызывают `TypeError` (сравнения вида `dtype == np.str_` работают). Проверить наличие категориального аксессора можно через `hasattr(s, "cat")`. Числовые функции NumPy (например, `np.sum(s)`) для `Categorical` вызывают `TypeError`, даже если категории числовые.
+* **Поведение в `.apply()`:** в функциях, переданных в `.apply()`, `dtype` может приводиться к `object` (при пообъектном обходе строк/столбцов значения в строках возвращаются базовыми типами, а `NaN` сохраняются).
+
+```python
+s_obj = pd.Series(["foo", "bar"] * 1000, dtype="object")
+s_cat = s_obj.astype("category")
+
+s_obj.memory_usage(deep=True) > s_cat.memory_usage(deep=True)
+# True
+
+hasattr(s_cat, "cat")
+# True
+
+```
+
+---
+
+## `CategoricalIndex`
+
+* **Назначение:** индекс на базе `Categorical`, удобный при большом числе повторяющихся меток и поддерживающий сортировку по порядку категорий через `.sort_index()`.
+
+```python
+cats = pd.Categorical([1, 2, 3, 4], categories=[4, 2, 3, 1])
+df_ci = pd.DataFrame({"val": [4, 2, 3, 1]}, index=cats)
+df_ci.index
+# CategoricalIndex([1, 2, 3, 4], categories=[4, 2, 3, 1], ordered=False, dtype='category')
+
+df_ci.sort_index()
+#    val
+# 4    1
+# 2    2
+# 3    3
+# 1    4
+
+```
+# Встроенные магические команды IPython (часть 1: `%alias` — `%load`)  
+
+Магические команды предоставляются ядром IPython (например, через префикс `%` для строковых команд и `%%` для ячеечных) и позволяют управлять оболочкой, переменными окружения, путями, отладкой, историей и настройками сессии. Пользовательские магические команды можно регистрировать в IPython.
+
+```python
+# Примеры строковых магических команд в IPython / Jupyter
+%pwd
+%env
+%history -n 1-5
+
+```
+
+---
+
+## Алиасы, переменные окружения, пути и режим работы сессии
+
+* **`%alias [name cmd]`:** создаёт псевдоним для системной команды ОС (`%l` — вся строка аргументов, `%s` — отдельные параметры; `%l` и `%s` взаимоисключающие). Поддерживает раскрытие переменных Python через `$var` и переменных окружения оболочки через `$$var` (по правилам PEP-215). Имеет меньший приоритет, чем переменные Python и магические команды; без аргументов выводит таблицу алиасов.
+* **`%alias_magic [-l] [-c] [-p PARAMS] name target`:** создаёт строковый (`-l` / `--line`), ячеечный (`-c` / `--cell`) или оба алиаса для существующей магической команды с опциональными предустановленными параметрами `-p`.
+* **`%autoawait [mode]`:** управляет интеграцией `await` в интерактивном цикле (`off`/`false`, `on`/`true`, `asyncio`, `curio`, `trio`, `sync` — псевдосинхронный режим для `IPython.embed()`, либо имя/путь объекта-раннера).
+* **`%autocall [0|1|2]`:** позволяет вызывать функции без скобок (`0` — выкл., `1` — умный режим при наличии аргументов, `2` — всегда); префикс `/` в начале строки вызывает первый токен как функцию даже при выключенном `autocall`.
+* **`%automagic [on|off|1|0|True|False]`:** разрешает вызывать строковые магические команды без `%` (имеет наименьший приоритет при совпадении имён с переменными Python).
+* **`%bookmark` / `%cd` / `%dhist` / `%dirs`:** управление закладками каталогов (`%bookmark <name> [dir]`, `-l`, `-d`, `-r`), переход по каталогам с ведением истории `_dh` (`%cd -`, `-%n`, `--foo`, `-b <bookmark>`, `-q`; `!cd` не меняет каталог текущей сессии), вывод истории каталогов (`%dhist [n] [n1 n2]`) и стека каталогов (`%dirs`).
+* **`%doctest_mode` / `%colors` / `%conda`:** переключение режима, совместимого с `doctest` (приглашения `>>>`, режим исключений `Plain`, отключение красивого форматирования вывода), смена цветовой схемы (`%colors nocolor`) и запуск `conda` (`%conda install ...`).
+
+```python
+%alias_magic t timeit
+%t -n1 pass
+
+%cd -q ..
+%dhist 5
+
+```
+
+---
+
+## Трансформация кода, конфигурация, отладка, редакторы и история
+
+* **`%code_wrap [--remove] [--list] [--list-all] [name]`:** задаёт трансформатор кода для последующего ввода (`__code__` — код, `__ret__` — значение последнего выражения).
+* **`%config [Class[.trait=value]]`:** просматривает конфигурируемые классы/параметры и задаёт атрибуты (`trait`), разрешая значения и переменные из пространства имён пользователя.
+* **`%debug [--breakpoint FILE:LINE] [statement ...]`:** запускает интерактивный отладчик в пост-мортем режиме по последнему исключению (без аргументов) или перед выполнением указанного кода с опциональной точкой останова. Для автоматического запуска при исключениях используется `%pdb`.
+* **`%edit [options] [args]` (алиас `%ed`):** открывает внешний редактор (`$EDITOR`, `vi` или `notepad`, либо настроенный хук/`TerminalInteractiveShell.editor`) для файла, диапазона истории, строки, определения объекта или макроса; поддерживает `-n <строка>`, `-p` (повтор прошлых данных), `-r` (сырой ввод из истории) и `-x` (не выполнять сразу после выхода).
+* **`%env [var [val]]`:** выводит все переменные окружения, читает значение `var` или задаёт его (`var val`, `var=val`, `var=$val` с подстановкой из Python при возможности).
+* **`%gui [GUINAME]`:** включает или отключает интеграцию цикла событий GUI (`wx`, `qt`, `qt6`, `qt5`, `gtk`, `gtk3`, `gtk4`, `tk`, `osx`; без аргументов отключает). Создавать цикл событий вручную после активации не нужно.
+* **`%history [options] [range ...]`:** выводит историю ввода (`_i<n>`) по диапазонам (`4`, `4-6`, `4-`, `243/1-5`, `~2/7`, `~8/1-~6/5`); поддерживает номера строк (`-n`), выводы (`-o`), приглашения `>>>` (`-p`), транслированный код (`-t`), запись в файл (`-f`, `-y`), поиск по шаблону (`-g`, `-u`) и последние `n` строк из всех сессий (`-l`).
+* **`%killbgscripts` / `%load`:** завершает фоновые процессы, запущенные `%%script` и родственными командами; `%load` загружает код в текущий интерфейс.
+
+```python
+# Пример диапазонов истории и поиска в %history
+%history -n ~2/1-5
+%history -g "*groupby*" -u
+
+```
+# Встроенные магические команды IPython (часть 2: `%load` — `%recall`)  
+
+Продолжение справочника по встроенным магическим командам IPython охватывает загрузку кода и расширений, логирование сессии, макросы, настройку визуализации/графиков, профилирование, инспекцию объектов и работу с историей команд.
+
+```python
+# Примеры загрузки кода, инспекции и профилирования в IPython
+%load_ext autoreload
+%pdef pd.DataFrame.merge
+%prun -s cumulative sum(range(10_000))
+
+```
+
+---
+
+## Загрузка кода, расширений, макросов и логирование сессии
+
+* **`%load [options] source` (синоним `%loadpy`):** загружает код из файла, URL, диапазона истории, макроса или объекта пространства имён в текущий интерфейс (без аргументов — всю историю текущей сессии до текущего момента). Поддерживает `-r <lines>` (`x-y` или `x:y`, границы можно опускать), `-s <symbols>` (классы/функции из Python-исходника), `-y` (без подтверждения при объёме больше 200 000 символов) и `-n` (поиск в пространстве имён пользователя).
+* **`%load_ext <module>`:** подключает расширение IPython по имени модуля.
+* **`%logstart [-o|-r|-t|-q] [log_name [log_mode]]`, `%logoff`, `%logon`, `%logstate`, `%logstop`:** управление журналом сессии (по умолчанию `ipython_log.py` в режиме `rotate`; доступны режимы `append`, `backup`, `global`, `over`, `rotate`). Флаги: `-o` (логировать выводы с префиксом `#[Out]# `), `-r` (сырой ввод без трансформаций), `-t` (временные метки в комментариях), `-q` (тихий запуск). `%logoff` приостанавливает запись, `%logon` возобновляет, `%logstate` показывает статус, `%logstop` останавливает и закрывает файл лога.
+* **`%macro [-r] [-q] name range ...`:** создаёт глобальную переменную-макрос из строк/диапазонов истории (или файлов/строк); при вызове по имени код выполняется сразу, а посмотреть текст макроса можно через `print(name)`.
+
+```python
+# Создание и просмотр макроса по номерам строк истории
+%macro my_calc 1-3
+print(my_calc)
+
+```
+
+---
+
+## Пакетные менеджеры, графики, форматирование и директории
+
+* **`%pip`, `%conda`, `%mamba`, `%micromamba`:** запуск соответствующих пакетных менеджеров внутри активного ядра.
+* **`%matplotlib [-l] [gui]`:** включает интерактивную поддержку `matplotlib` без импорта символов в пользовательское пространство имён; `--list` выводит доступные бэкенды. Формат inline-графиков можно задать через `set_matplotlib_formats(...)`, а поведение `bbox_inches` — через `%config InlineBackend.print_figure_kwargs = ...`.
+* **`%pprint`, `%precision [prec|fmt]`, `%page [-r] [OBJECT]`, `%notebook <filename>`, `%pastebin [-d DESC] [-e DAYS] [range]`:** управление красивым выводом и точностью чисел с плавающей точкой (при импортированном `numpy` целая точность обновляет и `np.set_printoptions`), вывод через пейджер (`_`, если объект не указан), экспорт истории в `.ipynb` и загрузка фрагмента/истории на `dpaste.com`.
+* **`%pushd [dir]`, `%popd`, `%pwd`, `%lsmagic [-j]`, `%magic [-latex|-brief|-rest]`, `%quickref`, `%recall` (`%rep`):** работа со стеком каталогов (`pushd`/`popd`), текущий каталог (`pwd`), список магических команд (`lsmagic`, с `--json` для JSON-совместимого словаря), справка по системе магий и быстрая подстановка/повтор команд (`%recall` без аргументов подставляет строковое представление `_` в следующую строку ввода).
+
+```python
+%matplotlib inline
+%precision 3
+%pushd ..
+%popd
+
+```
+
+---
+
+## Профилирование, поиск и инспекция объектов
+
+* **`%prun [options] statement` (и ячеечная форма `%%prun`):** профилирует выражение или блок кода через профилировщик Python без необходимости оборачивать код в функцию. Ключевые опции: `-l <limit>` (строка фильтрации имени функции, число строк или доля от `0` до `1`; опцию можно повторять), `-r` (вернуть объект `pstats.Stats`), `-s <key>` (сортировка по `calls`, `cumulative`, `file`, `module`, `pcalls`, `line`, `name`, `nfl`, `stdname`, `time`; по умолчанию `time`), `-T <file>` (сохранить текстовый отчёт), `-D <file>` (сохранить статистику `dump_stats`), `-q` (подавить вывод в пейджер). Для целых скриптов используется `%run -p`.
+* **`%psearch [options] PATTERN [OBJECT TYPE]`:** поиск объектов по маске `*` в пространствах имён (`builtin`, `user`, `user_global`, `internal`, `alias`; по умолчанию `builtin` и `user`) и атрибутам. Поддерживает `-a` (включая имена с `_`), `-i`/`-c` (регистронезависимый/регистрозависимый поиск), `-s`/`-e NAMESPACE` (включить/исключить пространство имён) и `-l` (список типов объектов). Синонимы: `?` в начале или конце шаблона.
+* **`%pdef`, `%pdoc`, `%pfile`, `%psource`, `%pinfo` (`?`), `%pinfo2` (`??`), `%pycat`:** вывод сигнатуры вызываемого объекта/конструктора, docstring, файла определения (или исходника файла/истории/макроса/URL с подсветкой синтаксиса для `%pycat`), исходного кода объекта и подробной справки.
+
+```python
+%psearch -e builtin *DataFrame*
+%psource pd.Series.isin
+%pycat -r 1-5
+
+```
+# Встроенные магические команды IPython (часть 3: `%recall` — `%whos`)  
+
+Завершающая часть справочника по встроенным магическим командам IPython охватывает повтор и вызов команд из истории, обновление алиасов из `$PATH`, управление расширениями и пространством имён, запуск скриптов/файлов, перехват вывода оболочки, замеры времени и инспекцию переменных.
+
+```python
+# Примеры запуска скриптов, замеров времени и просмотра переменных
+%run -t my_script.py
+%timeit -n 100 sum(range(1000))
+%whos DataFrame
+
+```
+
+---
+
+## История, алиасы, расширения и сброс пространства имён
+
+* **`%recall [45 | 1-4 | foo+bar]`:** подставляет строку истории (`45`), объединяет диапазон (`1-4`) в одну ячейку на следующем приглашении либо вычисляет выражение `foo+bar` / находит последнюю строку с этой подстрокой.
+* **`%rehashx` и `%unalias <name>`:** обновляет таблицу алиасов по исполняемым файлам из `$PATH` (`os.X_OK` на POSIX или расширения из `win_exec_ext`, по умолчанию `exe|com|bat`, на Windows) и сбрасывает кэш модулей автодополнения; `%unalias` удаляет псевдоним.
+* **`%reload_ext <module>` и `%unload_ext <module>`:** перезагружает расширение IPython или выгружает его (если модуль реализует `unload_ipython_extension`).
+* **`%rerun [options] [range]`:** повторяет указанные строки истории или последнюю строку (`-l <n>` — последние `n` строк без текущей команды; `-g foo` — последняя строка с подстрокой `foo`).
+* **`%reset [options] [targets]` и `%reset_selective [-f] <regex>`:** очищает пользовательское пространство имён (`-f` — без подтверждения, `-s` — мягкий сброс с сохранением истории, `--aggressive` — попытка выгрузить модули из `sys.modules`; цели `in`, `out`, `dhist`, `array`). `%reset_selective` удаляет только имена, совпадающие с регулярным выражением.
+
+```python
+%rerun -g "df."
+%reset_selective -f ^tmp_
+
+```
+
+---
+
+## Выполнение файлов, сохранение кода и команды оболочки
+
+* **`%run [options] (-m mod | filename) [args]`:** запускает `.py`, `.ipy` или `.ipynb` (или модуль через `-m`) с передачей `args` в `sys.argv` и переносом определённых переменных в интерактивное пространство имён. Ключевые опции: `-n` (`__name__` равен имени файла без расширения вместо `'__main__'`), `-i` (выполнение в текущем пространстве имён IPython), `-e` (игнорировать `sys.exit()` / `SystemExit`), `-t` и `-N<N>` (замер CPU/системного времени и число прогонов), `-d` и `-b<N>` (запуск под `pdb` с точкой останова), `-p` (профилирование через `prun` без переноса переменных в пространство имён), `-G` (отключить раскрытие glob-шаблонов; на Windows для путей используйте двойные кавычки `"`).
+* **`%save [-r] [-f] [-a] filename [history]`:** сохраняет диапазон истории, макрос или текущую историю в файл (по умолчанию добавляет `.py`, при `-r` — `.ipy`; `-f` перезаписывает без запроса, `-a` дописывает в конец).
+* **`%sx <command>` / `%system <command>` (сокращение `!!`) и `%sc` (устаревший, предпочтительнее `var = !command`):** выполняют команду оболочки и возвращают результат (у `%sx`/`!!` — список строк с атрибутами `.l`/`.list`, `.n`/`.nlstr`, `.s`/`.spstr`, сохраняемый в `Out[N]` и `_N`).
+* **`%uv pip install [pkgs]`:** запускает пакетный менеджер `uv` в текущем ядре.
+
+```python
+files = !ls -la
+print(files.s)
+%save -f session_backup.py 1-15
+
+```
+
+---
+
+## Трассировки, замеры времени и обзор переменных
+
+* **`%tb [Plain|Context|Verbose|Minimal]`:** выводит последнюю трассировку исключения с указанным или текущим уровнем подробности (см. `%xmode`).
+* **`%time [--no-raise-error] <statement>` (и ячеечная `%%time`):** однократный замер CPU и wall-времени (а при компиляции дольше `0.1s` — дополнительно времени компиляции) с возвратом результата выражения; на Windows системное время равно `0`.
+* **`%timeit [options] <statement>` (и ячеечная `%%timeit [setup_code]`):** многократный замер в циклах `-n<N>` и повторениях `-r<R>` (по умолчанию `7`); поддерживает `-t`, `-c`, точность `-p<P>` (по умолчанию `3`), `-q` (тихий режим), `-o` и `-v <V>` (возврат/сохранение `TimeitResult`). В `%%timeit` первая строка служит кодом подготовки (`setup`).
+* **`%who [type ...]`, `%who_ls [type ...]` и `%whos [type ...]`:** выводят интерактивные пользовательские переменные (без внутренних имён IPython и элементов из конфига), отфильтрованные по именам типов (`int`, `str`, `DataFrame`, `Series` и др.): `%who` печатает имена, `%who_ls` возвращает отсортированный список строк, а `%whos` добавляет тип и краткую сводку (длину коллекций, `shape`/`dtype`/память для массивов и `shape` для `DataFrame`/`Series`).
+
+```python
+%%timeit -n 100 -r 5
+x = [i * 2 for i in range(500)]
+sum(x)
+
+%whos int DataFrame
+
+```
+# Магические команды IPython (часть 4: `%xdel`, `%xmode` и ячеечные команды `%%...`)  
+
+Завершающий блок охватывает глубокое удаление ссылок на объект (`%xdel`), режимы вывода исключений (`%xmode`) и ячеечные магические команды (`%%capture`, `%%html`, `%%javascript`/`%%js`, `%%latex`, `%%markdown`, `%%svg`, `%%writefile`, `%%script` и сокращения для интерпретаторов/оболочек).
+
+```python
+%%capture cap_out
+print("stdout text")
+
+cap_out.show()
+
+```
+
+---
+
+## Удаление ссылок (`%xdel`) и режимы исключений (`%xmode`)
+
+* **`%xdel [-n] <varname>`:** удаляет переменную и пытается очистить ссылки на объект из внутренних структур IPython и истории выводов (по умолчанию сверяя тождественность объекта в пользовательском пространстве имён; флаг `-n` удаляет указанное имя во всех пространствах имён без проверки тождественности).
+* **`%xmode [Plain|Context|Verbose|Minimal|Docs|Doctest|--show|--hide]`:** переключает режим форматирования трассировок ошибок (без аргументов циклически перебирает режимы):
+* `Plain` — трассировка в стандартном стиле Python;
+* `Context` — строки контекста вокруг каждого кадра;
+* `Verbose` — контекст плюс значения локальных переменных в кадрах;
+* `Minimal` — только тип и сообщение об ошибке без трассировки;
+* `Docs` — облегчённый вариант `Verbose` для запуска `doctest`;
+* `Doctest` — заголовок, многоточие и строка исключения для вставки в `doctest`.
+* В режиме `Verbose` флаги `--show` и `--hide` показывают или скрывают кадры с `__tracebackhide__ = True`.
+
+
+
+---
+
+## Перехват вывода, разметка и запись файлов в ячейках
+
+* **`%%capture [--no-stderr] [--no-stdout] [--no-display] [output]`:** перехватывает `stdout`, `stderr` и вызовы `display()` ячейки в объект `CapturedIO` с атрибутами `.stdout`/`.stderr` и методом `.show()` / вызовом `output()` (если имя `output` не задано, вывод отбрасывается).
+* **`%%html [--isolated]`:** рендерит ячейку как HTML (`--isolated` — внутри отдельного тега `<iframe>`).
+* **`%%javascript` (синоним `%%js`), `%%latex`, `%%markdown`, `%%svg`:** выполняет JavaScript в клиенте (с IPython 8.0 `%%javascript`/`%%js` помечены к переводу на более гибкий механизм) либо рендерит тело ячейки как LaTeX (в Jupyter Notebook — в подмножестве MathJax), Markdown или SVG.
+* **`%%writefile [-a] <filename>`:** записывает содержимое ячейки в файл (перезаписывает файл или дописывает в конец при `-a` / `--append`, создавая файл при необходимости).
+
+```python
+%%writefile sample_script.py
+x = 42
+print(x)
+
+```
+
+---
+
+## Выполнение ячеек через внешние программы и оболочки (`%%script`)
+
+* **`%%script [--no-raise-error] [--proc PROC] [--bg] [--err ERR] [--out OUT] <program> [args...]`:** запускает тело ячейки указанной программой как в shebang-строке. С версии IPython 9.0 прерывание выполнения без `--bg` поднимает исключение (если не передан `--no-raise-error`). Опции: `--no-raise-error` (не поднимать ошибку дополнительно к `stderr` при ненулевом коде возврата), `--bg` (фоновый запуск), `--proc PROC` (сохранить `Popen` при `--bg`), `--out OUT` и `--err ERR` (переменные для `stdout`/`stderr` или соответствующих каналов при `--bg`).
+* **Ярлыки `%%script`:** `%%bash`, `%%sh`, `%%perl`, `%%pypy`, `%%python`, `%%python2`, `%%python3`, `%%ruby` запускают ячейку в подпроцессе соответствующей оболочки или интерпретатора.
+
+```python
+%%script bash --out sh_out
+for i in 1 2 3; do
+  echo "item $i"
+done
+
+```
+# Модуль `gc` — интерфейс сборщика мусора Python  
+
+Модуль `gc` управляет циклическим сборщиком мусора, дополняющим подсчёт ссылок в Python: позволяет включать/отключать сборку (`enable()`, `disable()`, `isenabled()`), запускать её вручную (`collect()`), настраивать пороги поколений (`set_threshold()`, `get_threshold()`, `get_count()`), исследовать ссылки и объекты для отладки, замораживать объекты при `fork()` (`freeze()`, `unfreeze()`, `get_freeze_count()`) и задавать флаги диагностики (`set_debug()`, `get_debug()`).
+
+```python
+import gc
+
+gc.isenabled()
+gc.get_threshold()
+gc.get_count()
+gc.collect(generation=2)
+
+```
+
+---
+
+## Управление сборкой, поколениями и порогами
+
+* **`gc.enable()`, `gc.disable()`, `gc.isenabled()`:** включают автоматическую сборку мусора, отключают её (допустимо, если программа не создаёт циклических ссылок) или проверяют текущее состояние.
+* **`gc.collect(generation=2)`:** запускает сборку для поколения `0..2` (по умолчанию `2` — полная сборка; неверный номер вызывает `ValueError`). Возвращает сумму собранных и несобранных объектов; при `generation=2` очищаются свободные списки некоторых встроенных типов (не обязательно все элементы, например у `float`). Поведение при вызове во время уже идущей сборки не определено. В версии `3.14` для `generation=1` задавался инкрементальный режим, а в `3.14.5` возвращена сборка среднего поколения (`1`).
+* **`gc.set_threshold(threshold0[, threshold1[, threshold2]])` и `gc.get_threshold()`:** задают и читают пороги числа «аллокаций минус освобождений» для трёх поколений (новые объекты попадают в поколение `0`, пережившие сборку — в следующее, в поколении `2` остаются; `threshold0 = 0` отключает сборку). В `3.14` `threshold2` игнорировался, а в `3.14.5` поведение `3.13` восстановлено.
+* **`gc.get_count()`:** возвращает кортеж текущих счётчиков `(count0, count1, count2)`.
+
+---
+
+## Инспекция объектов, ссылок, финализация и заморозка (`fork`)
+
+* **`gc.get_objects(generation=None)`:** возвращает список отслеживаемых объектов (исключая сам возвращаемый список), опционально ограничиваясь указанным поколением. Вызывает аудит-событие `gc.get_objects`; объекты могут находиться в незавершённом состоянии, поэтому метод предназначен для отладки.
+* **`gc.get_referrers(*objs)` и `gc.get_referents(*objs)`:** возвращают контейнеры с поддержкой GC, прямо ссылающиеся на `objs` (включая ещё не собранные циклические объекты, если предварительно не вызвать `gc.collect()`), либо объекты, которые `objs` обходят через `tp_traverse`. Вызывают аудит-события `gc.get_referrers` и `gc.get_referents`; применять рекомендуется для отладки.
+* **`gc.is_tracked(obj)` и `gc.is_finalized(obj)`:** проверяют, отслеживается ли объект сборщиком (атомарные типы и некоторые простые словари могут не отслеживаться) и был ли объект уже финализирован сборщиком.
+* **`gc.freeze()`, `gc.unfreeze()`, `gc.get_freeze_count()`:** переносят отслеживаемые объекты в постоянное поколение, исключая их из будущих сборок (полезно перед `fork()` без `exec()`, чтобы снизить copy-on-write в дочерних процессах: `gc.disable()` в родителе -> `gc.freeze()` перед `fork()` -> `gc.enable()` в дочернем процессе), возвращают их в старшее поколение или узнают их число.
+
+```python
+gc.is_tracked({"a": 1})
+# True
+gc.get_freeze_count()
+
+```
+
+---
+
+## Статистика, коллбэки, `gc.garbage` и флаги отладки
+
+* **`gc.get_stats()`:** возвращает список из трёх словарей статистики по поколениям с момента запуска интерпретатора: `collections`, `collected`, `uncollectable`, а с версии `3.15` также `candidates` и `duration` (в секундах).
+* **`gc.callbacks`:** список функций вида `callback(phase, info)`, вызываемых до (`phase == "start"`) и после (`phase == "stop"`) сборки. В `info` входят `"generation"`, а при `"stop"` — `"collected"`, `"uncollectable"` и с версии `3.15` `"candidates"` и `"duration"`.
+* **`gc.garbage`:** список недостижимых, но не освобождённых объектов (переменную не следует перепривязывать, допустимо изменять содержимое). Благодаря PEP 442 (с версии `3.4`) объекты с `__del__()` обычно не попадают в `gc.garbage`, кроме случаев с ненулевым `tp_del` в C-расширениях или включённого `DEBUG_SAVEALL`; при непустом `gc.garbage` при завершении интерпретатора выдаётся `ResourceWarning`.
+* **`gc.set_debug(flags)` и `gc.get_debug()`:** задают и читают битовую маску флагов отладки (вывод идёт в `sys.stderr`): `gc.DEBUG_STATS`, `gc.DEBUG_COLLECTABLE`, `gc.DEBUG_UNCOLLECTABLE` (с версии `3.2` при непустом `gc.garbage` при выходе также печатает его содержимое), `gc.DEBUG_SAVEALL` и составной `gc.DEBUG_LEAK` (`DEBUG_COLLECTABLE | DEBUG_UNCOLLECTABLE | DEBUG_SAVEALL`).
+
+```python
+def on_gc(phase, info):
+    if phase == "stop":
+        print(info["generation"], info["collected"], info.get("duration"))
+
+gc.callbacks.append(on_gc)
+
+```
