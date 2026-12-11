@@ -2145,7 +2145,7 @@ df.agg(x=("A", "max"), y=("B", "min"), z=("C", "mean"))
 # Агрегация по строкам (вдоль оси столбцов)
 df.agg("mean", axis="columns")
 
-# `pandas.DataFrame.drop_duplicates` — краткий конспект
+# `pandas.DataFrame.drop_duplicates`  
 
 Возвращает `DataFrame` с удалёнными повторяющимися строками. Индекс (включая временной) при поиске дубликатов игнорируется — для фильтрации по дубликатам в индексе применяют `~df.index.duplicated(...)`.
 
@@ -2473,3 +2473,982 @@ midx.isin([(1, "red"), (3, "red")])
 # array([ True, False, False])
 
 ```
+
+# Объединение, соединение, конкатенация и сравнение (`concat`, `join`, `merge`, `compare`)  
+
+В `pandas` для комбинирования и сравнения `Series` и `DataFrame` используется набор специализированных методов:
+
+* `pd.concat()` — объединяет произвольное число объектов `Series` или `DataFrame` вдоль выбранной оси с настройкой объединения/пересечения осей (`join`).
+* `DataFrame.join()` — объединяет объекты `DataFrame` по индексу (или по столбцу-ключу).
+* `DataFrame.combine_first()` — заполняет пропуски в вызывающем объекте значениями с тех же позиций из другого объекта.
+* `pd.merge()` — объединяет два объекта в стиле SQL-соединений по столбцам или индексам.
+* `pd.merge_ordered()` — объединяет объекты вдоль упорядоченной оси (например, временной ряд или упорядоченные ключи).
+* `pd.merge_asof()` — выполняет «приблизительное» соединение по ближайшему совпадению ключа вместо точного.
+* `Series.compare()` и `DataFrame.compare()` — показывают расхождения значений между двумя объектами.
+
+---
+
+## `pandas.concat()` — ключевые правила и параметры
+
+Склеивает список или словарь объектов `Series`/`DataFrame` вдоль оси `axis` (`0` / `'index'` — по строкам вниз, `1` / `'columns'` — по столбцам поперёк), создавая полную копию данных.
+
+* **Производительность:** не вызывайте `pd.concat()` в цикле — сначала соберите объекты в список (например, через list comprehension), а затем вызовите `pd.concat(frames)` один раз.
+* **Имена осей и `MultiIndex`:** при совпадении имён осей/уровней у всех входов имя сохраняется; при расхождении — сбрасывается (становится безымянным).
+* `join` (`'outer'` по умолчанию) — логика выравнивания на другой оси:
+* `'outer'` — объединение меток (включает все метки, заполняя отсутствующие значения `NaN`).
+* `'inner'` — пересечение меток (оставляет только общие метки).
+* Эффект левого соединения по индексу исходного объекта достигается через `.reindex(df1.index)`.
+
+
+* `ignore_index` (`False` по умолчанию) — при `True` игнорирует исходные метки вдоль оси конкатенации и задаёт новый индекс `0, 1, ..., n - 1`.
+* `sort` (`False` / зависит от версии) — управляет сортировкой меток неконкатенируемой оси при `'outer'`.
+
+---
+
+## Примеры `pd.concat()`
+
+```python
+import pandas as pd
+
+df1 = pd.DataFrame(
+    {
+        "A": ["A0", "A1", "A2", "A3"],
+        "B": ["B0", "B1", "B2", "B3"],
+        "C": ["C0", "C1", "C2", "C3"],
+        "D": ["D0", "D1", "D2", "D3"],
+    },
+    index=[0, 1, 2, 3],
+)
+
+df2 = pd.DataFrame(
+    {
+        "A": ["A4", "A5", "A6", "A7"],
+        "B": ["B4", "B5", "B6", "B7"],
+        "C": ["C4", "C5", "C6", "C7"],
+        "D": ["D4", "D5", "D6", "D7"],
+    },
+    index=[4, 5, 6, 7],
+)
+
+df3 = pd.DataFrame(
+    {
+        "A": ["A8", "A9", "A10", "A11"],
+        "B": ["B8", "B9", "B10", "B11"],
+        "C": ["C8", "C9", "C10", "C11"],
+        "D": ["D8", "D9", "D10", "D11"],
+    },
+    index=[8, 9, 10, 11],
+)
+
+df4 = pd.DataFrame(
+    {
+        "B": ["B2", "B3", "B6", "B7"],
+        "D": ["D2", "D3", "D6", "D7"],
+        "F": ["F2", "F3", "F6", "F7"],
+    },
+    index=[2, 3, 6, 7],
+)
+
+# Конкатенация по строкам (axis=0)
+pd.concat([df1, df2, df3])
+
+# Объединение по столбцам: outer (по умолчанию) vs inner
+pd.concat([df1, df4], axis=1)
+pd.concat([df1, df4], axis=1, join="inner")
+
+# Левое соединение по индексу df1 через reindex
+pd.concat([df1, df4], axis=1).reindex(df1.index)
+
+# Сброс индекса на оси конкатенации
+pd.concat([df1, df4], ignore_index=True, sort=False)
+
+```
+# Конкатенация `Series` и `DataFrame`, ключи и уровни (`pd.concat`)  
+
+При вызове `pd.concat()` вместе с `DataFrame` каждый `Series` преобразуется в столбец `DataFrame` с именем из `Series.name`. Безымянные `Series` получают последовательные числовые имена (`0, 1, 2...`), а `ignore_index=True` сбрасывает имена и задаёт числовые метки на оси конкатенации.
+
+```python
+import pandas as pd
+
+df1 = pd.DataFrame(
+    {
+        "A": ["A0", "A1", "A2", "A3"],
+        "B": ["B0", "B1", "B2", "B3"],
+        "C": ["C0", "C1", "C2", "C3"],
+        "D": ["D0", "D1", "D2", "D3"],
+    },
+    index=[0, 1, 2, 3],
+)
+
+s1 = pd.Series(["X0", "X1", "X2", "X3"], name="X")
+pd.concat([df1, s1], axis=1)
+#     A   B   C   D   X
+# 0  A0  B0  C0  D0  X0
+# 1  A1  B1  C1  D1  X1
+# 2  A2  B2  C2  D2  X2
+# 3  A3  B3  C3  D3  X3
+
+```
+
+---
+
+## Смешивание `Series` и `DataFrame`
+
+* **Именованный `Series` (`axis=1`):** добавляется как столбец с именем `s.name`.
+* **Безымянные `Series` (`axis=1`):** при объединении нескольких безымянных `Series` они нумеруются последовательно (`0, 1, 2...`), даже если это один и тот же объект `s2`.
+* **`ignore_index=True`:** отбрасывает все имена и метки вдоль оси конкатенации, нумеруя их заново (`0, 1, ..., n - 1`).
+
+```python
+s2 = pd.Series(["_0", "_1", "_2", "_3"])
+pd.concat([df1, s2, s2, s2], axis=1)
+#     A   B   C   D   0   1   2
+# 0  A0  B0  C0  D0  _0  _0  _0
+# 1  A1  B1  C1  D1  _1  _1  _1
+# 2  A2  B2  C2  D2  _2  _2  _2
+# 3  A3  B3  C3  D3  _3  _3  _3
+
+pd.concat([df1, s1], axis=1, ignore_index=True)
+#     0   1   2   3   4
+# 0  A0  B0  C0  D0  X0
+# 1  A1  B1  C1  D1  X1
+# 2  A2  B2  C2  D2  X2
+# 3  A3  B3  C3  D3  X3
+
+```
+
+---
+
+## Параметры `keys`, `levels` и `names` (`MultiIndex`)
+
+* `keys` — добавляет внешний уровень в индекс (при `axis=0`) или в столбцы (при `axis=1`), формируя `MultiIndex`. При конкатенации `Series` вдоль `axis=1` `keys` задаёт имена столбцов вместо исходных имён `Series`.
+* **Словарь на входе (`dict`):** ключи словаря используются как `keys`, если явно не передан другой `keys` (при явном `keys` выбираются и упорядочиваются только указанные ключи словаря).
+* `levels` — задаёт явный список списков меток для уровней создаваемого `MultiIndex` (включая категории, которых нет в данных, или иной порядок категорий).
+* `names` — задаёт имена уровням результирующего `MultiIndex`.
+
+```python
+df2 = pd.DataFrame(
+    {
+        "A": ["A4", "A5", "A6", "A7"],
+        "B": ["B4", "B5", "B6", "B7"],
+        "C": ["C4", "C5", "C6", "C7"],
+        "D": ["D4", "D5", "D6", "D7"],
+    },
+    index=[4, 5, 6, 7],
+)
+
+df3 = pd.DataFrame(
+    {
+        "A": ["A8", "A9", "A10", "A11"],
+        "B": ["B8", "B9", "B10", "B11"],
+        "C": ["C8", "C9", "C10", "C11"],
+        "D": ["D8", "D9", "D10", "D11"],
+    },
+    index=[8, 9, 10, 11],
+)
+
+pieces = {"x": df1, "y": df2, "z": df3}
+
+# Замена имён Series при склейке в DataFrame
+s3 = pd.Series([0, 1, 2, 3], name="foo")
+s4 = pd.Series([0, 1, 2, 3])
+s5 = pd.Series([0, 1, 4, 5])
+pd.concat([s3, s4, s5], axis=1, keys=["red", "blue", "yellow"])
+#    red  blue  yellow
+# 0    0     0       0
+# 1    1     1       1
+# 2    2     2       4
+# 3    3     3       5
+
+# Словарь, явные levels и имя уровня MultiIndex
+res = pd.concat(
+    pieces,
+    keys=["x", "y", "z"],
+    levels=[["z", "y", "x", "w"]],
+    names=["group_key"],
+)
+res.index.levels
+# FrozenList([['z', 'y', 'x', 'w'], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]])
+
+```
+# Добавление строк и `pandas.merge()`  
+
+Чтобы добавить `Series` как строку в `DataFrame`, его преобразуют в однострочный `DataFrame` через `.to_frame().T` и объединяют с таблицей через `pd.concat(..., ignore_index=True)`. Для соединения таблиц по ключам в стиле SQL используется `pd.merge()`.
+
+```python
+import pandas as pd
+
+df1 = pd.DataFrame(
+    {
+        "A": ["A0", "A1", "A2", "A3"],
+        "B": ["B0", "B1", "B2", "B3"],
+        "C": ["C0", "C1", "C2", "C3"],
+        "D": ["D0", "D1", "D2", "D3"],
+    }
+)
+
+s2 = pd.Series(["X0", "X1", "X2", "X3"], index=["A", "B", "C", "D"])
+pd.concat([df1, s2.to_frame().T], ignore_index=True)
+#     A   B   C   D
+# 0  A0  B0  C0  D0
+# 1  A1  B1  C1  D1
+# 2  A2  B2  C2  D2
+# 3  A3  B3  C3  D3
+# 4  X0  X1  X2  X3
+
+```
+
+---
+
+## Типы соединений и параметр `how` в `pd.merge()`
+
+* **Кардинальность связей:** `one-to-one` (уникальные ключи с обеих сторон), `many-to-one` (уникальные ключи в одной таблице и повторяющиеся в другой), `many-to-many` (повторяющиеся ключи в обеих таблицах — формируют декартово произведение для совпадающих ключей и отбрасывают исходные индексы).
+* **Риск дублей ключей:** при соединении по повторяющимся ключам (особенно в `outer` или `many-to-many`) число строк может резко вырасти вплоть до переполнения памяти.
+* **Объединение `Series` с `DataFrame`:** `Series` с именованным `MultiIndex` можно предварительно перевести в `DataFrame` методом `.reset_index()` и объединить по совпадающим столбцам.
+
+| `how` | Аналог в SQL | Поведение по ключам |
+| --- | --- | --- |
+| `'left'` | `LEFT OUTER JOIN` | Берёт только ключи левой таблицы |
+| `'right'` | `RIGHT OUTER JOIN` | Берёт только ключи правой таблицы |
+| `'outer'` | `FULL OUTER JOIN` | Берёт объединение ключей обеих таблиц |
+| `'inner'` | `INNER JOIN` | Берёт пересечение ключей обеих таблиц |
+| `'cross'` | `CROSS JOIN` | Строит декартово произведение строк обеих таблиц |
+
+---
+
+## Проверка ключей (`validate`) и индикатор (`indicator`)
+
+* `validate` — проверяет уникальность ключей объединения до выполнения операции и при нарушении выбрасывает `MergeError` (например, `'one_to_one'`, `'one_to_many'` / `'1:m'`, `'many_to_one'`, `'many_to_many'`).
+* `indicator` — при `True` добавляет столбец `_merge` типа `Categorical` со значениями `'left_only'`, `'right_only'` и `'both'`; при передаче строки задаёт пользовательское имя этого столбца.
+
+```python
+left = pd.DataFrame(
+    {
+        "key1": ["K0", "K0", "K1", "K2"],
+        "key2": ["K0", "K1", "K0", "K1"],
+        "A": ["A0", "A1", "A2", "A3"],
+        "B": ["B0", "B1", "B2", "B3"],
+    }
+)
+right = pd.DataFrame(
+    {
+        "key1": ["K0", "K1", "K1", "K2"],
+        "key2": ["K0", "K0", "K0", "K0"],
+        "C": ["C0", "C1", "C2", "C3"],
+        "D": ["D0", "D1", "D2", "D3"],
+    }
+)
+
+# Соединение по составному ключу
+pd.merge(left, right, how="left", on=["key1", "key2"])
+
+# Индикатор источника строк
+m1 = pd.DataFrame({"col1": [0, 1], "col_left": ["a", "b"]})
+m2 = pd.DataFrame({"col1": [1, 2, 2], "col_right": [2, 2, 2]})
+pd.merge(m1, m2, on="col1", how="outer", indicator="source_side")
+#    col1 col_left  col_right source_side
+# 0     0        a        NaN   left_only
+# 1     1        b        2.0        both
+# 2     2      NaN        2.0  right_only
+# 3     2      NaN        2.0  right_only
+
+```
+# Суффиксы при `merge` и `DataFrame.join()`  
+
+Параметр `suffixes` в `pd.merge()` задаёт кортеж или список суффиксов для различения одноимённых столбцов, не входящих в ключ соединения (по умолчанию `('_x', '_y')`). Метод `DataFrame.join()` объединяет `DataFrame` по индексу (по умолчанию `how='left'`) или сопоставляет столбцы вызывающего объекта с индексом переданного `DataFrame` через `on`.
+
+```python
+import pandas as pd
+
+left = pd.DataFrame({"k": ["K0", "K1", "K2"], "v": [1, 2, 3]})
+right = pd.DataFrame({"k": ["K0", "K0", "K3"], "v": [4, 5, 6]})
+
+pd.merge(left, right, on="k", suffixes=("_l", "_r"))
+#     k  v_l  v_r
+# 0  K0    1    4
+# 1  K0    1    5
+
+```
+
+---
+
+## `DataFrame.join()` — ключи, `how` и `MultiIndex`
+
+* **По индексу:** `left.join(right, how=...)` соединяет по индексу (`how='left'` по умолчанию; поддерживаются `'outer'`, `'inner'`, `'right'`).
+* **По столбцам вызывающего объекта (`on`):** `left.join(right, on="key")` сопоставляет столбец (или список столбцов `on=["key1", "key2"]`) левого `DataFrame` с индексом (или `MultiIndex`) правого `DataFrame`. Эквивалентно `pd.merge(left, right, left_on="key", right_index=True, how="left", sort=False)`.
+* **Обычный индекс + `MultiIndex`:** `Index` левого объекта с именем уровня `MultiIndex` правого объекта сопоставляется по этому уровню автоматически.
+* **Два `MultiIndex`:** если `MultiIndex` правого объекта полностью используется и является подмножеством уровней левого, работает `left.join(right, on=[...], how=...)`; при разных наборах уровней удобно сделать `.reset_index()`, выполнить `pd.merge(..., on=...)` и вернуть индекс через `.set_index(...)`.
+
+---
+
+## Примеры `DataFrame.join()` и работы с индексами
+
+```python
+left_idx = pd.DataFrame(
+    {"A": ["A0", "A1", "A2"], "B": ["B0", "B1", "B2"]},
+    index=["K0", "K1", "K2"],
+)
+right_idx = pd.DataFrame(
+    {"C": ["C0", "C2", "C3"], "D": ["D0", "D2", "D3"]},
+    index=["K0", "K2", "K3"],
+)
+
+# Соединение по индексу: left (по умолчанию), outer, inner
+left_idx.join(right_idx)
+left_idx.join(right_idx, how="outer")
+left_idx.join(right_idx, how="inner")
+
+# Выравнивание столбца left по индексу right
+left_col = pd.DataFrame(
+    {
+        "A": ["A0", "A1", "A2", "A3"],
+        "B": ["B0", "B1", "B2", "B3"],
+        "key": ["K0", "K1", "K0", "K1"],
+    }
+)
+right_k = pd.DataFrame({"C": ["C0", "C1"], "D": ["D0", "D1"]}, index=["K0", "K1"])
+left_col.join(right_k, on="key")
+#     A   B key   C   D
+# 0  A0  B0  K0  C0  D0
+# 1  A1  B1  K1  C1  D1
+# 2  A2  B2  K0  C0  D0
+# 3  A3  B3  K1  C1  D1
+
+# Соединение двух MultiIndex через reset_index -> merge -> set_index
+left_mi = pd.DataFrame(
+    {"A": ["A0", "A1", "A2"], "B": ["B0", "B1", "B2"]},
+    index=pd.MultiIndex.from_tuples([("K0", "X0"), ("K0", "X1"), ("K1", "X2")], names=["key", "X"]),
+)
+right_mi = pd.DataFrame(
+    {"C": ["C0", "C1", "C2", "C3"], "D": ["D0", "D1", "D2", "D3"]},
+    index=pd.MultiIndex.from_tuples([("K0", "Y0"), ("K1", "Y1"), ("K2", "Y2"), ("K2", "Y3")], names=["key", "Y"]),
+)
+pd.merge(left_mi.reset_index(), right_mi.reset_index(), on=["key"], how="inner").set_index(["key", "X", "Y"])
+#             A   B   C   D
+# key X  Y                 
+# K0  X0 Y0  A0  B0  C0  D0
+#     X1 Y0  A1  B1  C0  D0
+# K1  X2 Y1  A2  B2  C1  D1
+
+```
+# Объединение по индексам и столбцам, `combine_first`, `merge_ordered`, `merge_asof` и `compare`  
+
+Параметры `on`, `left_on` и `right_on` принимают строки, совпадающие как с именами столбцов, так и с именами уровней индекса — сбрасывать индекс перед соединением не требуется. Для специализированных задач объединения и сравнения используются `combine_first()`, `merge_ordered()`, `merge_asof()` и `compare()`.
+
+```python
+import pandas as pd
+
+left_index = pd.Index(["K0", "K0", "K1", "K2"], name="key1")
+left = pd.DataFrame(
+    {
+        "A": ["A0", "A1", "A2", "A3"],
+        "B": ["B0", "B1", "B2", "B3"],
+        "key2": ["K0", "K1", "K0", "K1"],
+    },
+    index=left_index,
+)
+
+right_index = pd.Index(["K0", "K1", "K2", "K2"], name="key1")
+right = pd.DataFrame(
+    {
+        "C": ["C0", "C1", "C2", "C3"],
+        "D": ["D0", "D1", "D2", "D3"],
+        "key2": ["K0", "K0", "K0", "K1"],
+    },
+    index=right_index,
+)
+
+left.merge(right, on=["key1", "key2"])
+#        A   B key2   C   D
+# key1                     
+# K0    A0  B0   K0  C0  D0
+# K1    A2  B2   K0  C1  D1
+# K2    A3  B3   K1  C3  D3
+
+```
+
+---
+
+## Соединение по индексам, уровням и списку `DataFrame`
+
+* **Сохранение уровня индекса:** если имя в `on` / `left_on` / `right_on` совпадает с именем уровня индекса в обоих объектах, этот уровень остаётся в индексе результата.
+* **Неиспользованные уровни `MultiIndex`:** при соединении лишь по части уровней `MultiIndex` остальные уровни отбрасываются; чтобы их сохранить, заранее переведите нужные уровни в столбцы через `.reset_index(level=...)`.
+* **Объединение нескольких `DataFrame` через `.join()`:** в `df.join([df_a, df_b])` можно передать список или кортеж `DataFrame` для последовательного соединения по индексам.
+
+```python
+right2 = pd.DataFrame({"v": [7, 8, 9]}, index=["K1", "K1", "K2"])
+left.join([right, right2])
+
+```
+
+---
+
+## `DataFrame.combine_first()`, `merge_ordered()` и `merge_asof()`
+
+* **`DataFrame.combine_first(other)`:** заполняет пропуски (`NaN`) в вызывающем `DataFrame` непропущенными значениями из `other` с тех же позиций (по индексу и столбцам).
+* **`pd.merge_ordered(left, right, ...)`:** объединяет упорядоченные данные (например, числовые или временные ряды) с поддержкой заполнения пропусков (`fill_method`, например `'ffill'`) и группировки по столбцу (`left_by` / `right_by`).
+* **`pd.merge_asof(left, right, on=..., by=..., ...)`:** работает как упорядоченный левый join по ближайшему ключу: для каждой строки левой таблицы берётся последняя строка правой таблицы с ключом `on` меньше или равным ключу левой строки (обе таблицы должны быть отсортированы по ключу). Поддерживает группировку через `by`, ограничение окна поиска через `tolerance` (например, `pd.Timedelta("2ms")`) и запрет точных совпадений по ключу `on` через `allow_exact_matches=False`.
+
+```python
+import numpy as np
+
+# Заполнение пропусков из другого DataFrame
+df_na_1 = pd.DataFrame([[np.nan, 3.0, 5.0], [-4.6, np.nan, np.nan], [np.nan, 7.0, np.nan]])
+df_na_2 = pd.DataFrame([[-42.6, np.nan, -8.2], [-5.0, 1.6, 4]], index=[1, 2])
+df_na_1.combine_first(df_na_2)
+#      0    1    2
+# 0  NaN  3.0  5.0
+# 1 -4.6  NaN -8.2
+# 2 -5.0  7.0  4.0
+
+# Соединение упорядоченных данных с fill_method и left_by
+ord_left = pd.DataFrame({"k": ["K0", "K1", "K1", "K2"], "lv": [1, 2, 3, 4], "s": ["a", "b", "c", "d"]})
+ord_right = pd.DataFrame({"k": ["K1", "K2", "K4"], "rv": [1, 2, 3]})
+pd.merge_ordered(ord_left, ord_right, fill_method="ffill", left_by="s")
+
+# Поиск ближайшего ключа по времени с группировкой и допуском
+trades = pd.DataFrame(
+    {
+        "time": pd.to_datetime(
+            [
+                "20160525 13:30:00.023",
+                "20160525 13:30:00.038",
+                "20160525 13:30:00.048",
+            ]
+        ),
+        "ticker": ["MSFT", "MSFT", "GOOG"],
+        "price": [51.95, 51.95, 720.77],
+    }
+)
+quotes = pd.DataFrame(
+    {
+        "time": pd.to_datetime(
+            [
+                "20160525 13:30:00.023",
+                "20160525 13:30:00.030",
+                "20160525 13:30:00.048",
+            ]
+        ),
+        "ticker": ["MSFT", "MSFT", "GOOG"],
+        "bid": [51.95, 51.97, 720.50],
+    }
+)
+pd.merge_asof(trades, quotes, on="time", by="ticker", tolerance=pd.Timedelta("2ms"))
+
+```
+
+---
+
+## `Series.compare()` и `DataFrame.compare()`
+
+Сравнивают два объекта и выводят только расхождения. По умолчанию совпадающие значения отображаются как `NaN`, полностью совпадающие строки и столбцы опускаются, а пары значений (`self` и `other`) располагаются по столбцам.
+
+* `align_axis` (`1` / `'columns'` по умолчанию) — при `0` / `'index'` располагает `self` и `other` по строкам.
+* `keep_shape` (`False` по умолчанию) — при `True` сохраняет все исходные строки и столбцы.
+* `keep_equal` (`False` по умолчанию) — при `True` выводит исходные значения даже при их равенстве.
+
+```python
+df_cmp_1 = pd.DataFrame(
+    {
+        "col1": ["a", "a", "b", "b", "a"],
+        "col2": [1.0, 2.0, 3.0, np.nan, 5.0],
+        "col3": [1.0, 2.0, 3.0, 4.0, 5.0],
+    }
+)
+df_cmp_2 = df_cmp_1.copy()
+df_cmp_2.loc[0, "col1"] = "c"
+df_cmp_2.loc[2, "col3"] = 4.0
+
+df_cmp_1.compare(df_cmp_2)
+#   col1       col3      
+#   self other self other
+# 0    a     c  NaN   NaN
+# 2  NaN   NaN  3.0   4.0
+
+df_cmp_1.compare(df_cmp_2, align_axis=0)
+#         col1  col3
+# 0 self     a   NaN
+#   other    c   NaN
+# 2 self   NaN   3.0
+#   other  NaN   4.0
+
+```
+# Переформирование таблиц и сводные таблицы (`pivot`, `pivot_table`, `stack`, `unstack`)  
+
+Методы `pivot()`, `pivot_table()`, `stack()` и `unstack()` меняют представление данных между «длинным» (record/stacked) и «широким» (wide) форматами или переносят уровни между индексом и столбцами.
+
+```python
+import pandas as pd
+
+df = pd.DataFrame(
+    {
+        "value": range(12),
+        "variable": ["A"] * 3 + ["B"] * 3 + ["C"] * 3 + ["D"] * 3,
+        "date": pd.to_datetime(["2020-01-03", "2020-01-04", "2020-01-05"] * 4),
+    }
+)
+
+df.pivot(index="date", columns="variable", values="value")
+# variable    A  B  C   D
+# date                   
+# 2020-01-03  0  3  6   9
+# 2020-01-04  1  4  7  10
+# 2020-01-05  2  5  8  11
+
+```
+
+---
+
+## `pivot()` и `pivot_table()`
+
+* **`pivot(index=..., columns=..., values=...)`:** разворачивает уникальные пары `(index, columns)` без агрегации. Если не задать `values` при нескольких столбцах значений, верхний уровень столбцов образуют имена столбцов значений. При дубликатах пар `(index, columns)` выбрасывает ошибку — в таких случаях используют `pivot_table()`.
+* **`pivot_table(data, values=..., index=..., columns=..., aggfunc=..., margins=...)`:** строит сводную таблицу с агрегацией (`aggfunc`, по умолчанию `'mean'`). Поддерживает списки полей/функций (создавая `MultiIndex`), `pd.Grouper` для группировки по осям (включая временные интервалы вроде `freq="ME"`) и `margins=True` для добавления строк и столбцов `All`.
+
+```python
+import numpy as np
+
+pt_df = pd.DataFrame(
+    {
+        "A": ["one", "one", "two", "three"] * 6,
+        "B": ["A", "B", "C"] * 8,
+        "C": ["foo", "foo", "foo", "bar", "bar", "bar"] * 4,
+        "D": np.arange(24, dtype=float),
+        "E": np.arange(24, dtype=float) * 10,
+    }
+)
+
+# Сводная таблица с несколькими функциями агрегации и итогами All
+pd.pivot_table(
+    pt_df,
+    values="E",
+    index=["B", "C"],
+    columns=["A"],
+    aggfunc=["sum", "mean"],
+)
+
+pd.pivot_table(
+    pt_df,
+    index=["A", "B"],
+    columns="C",
+    values=["D", "E"],
+    margins=True,
+    aggfunc="mean",
+)
+
+```
+
+---
+
+## `stack()` и `unstack()`
+
+Работают с иерархическими индексами (`MultiIndex`), перенося уровни между осями:
+
+* **`stack(level=...)`:** переносит уровень столбцов в самый внутренний уровень индекса строк. При обычном `Index` столбцов возвращает `Series`, при `MultiIndex` — `DataFrame`. Сохраняет порядок уровней.
+* **`unstack(level=...)`:** обратная операция — переносит уровень индекса строк (по умолчанию последний) в самый внутренний уровень столбцов. Неявно сортирует задействованные уровни индекса (поэтому `unstack().stack()` даёт отсортированную копию).
+* **Несколько уровней:** в `level` можно передать список имён или список номеров уровней (смешивать имена и номера в одном списке нельзя).
+
+```python
+tuples = [
+    ["bar", "bar", "baz", "baz"],
+    ["one", "two", "one", "two"],
+]
+idx = pd.MultiIndex.from_arrays(tuples, names=["first", "second"])
+df_mi = pd.DataFrame({"A": [1.0, 2.0, 3.0, 4.0], "B": [5.0, 6.0, 7.0, 8.0]}, index=idx)
+
+stacked = df_mi.stack()
+stacked.unstack("second")
+# second        one  two
+# first                 
+# bar    A      1.0  2.0
+#        B      5.0  6.0
+# baz    A      3.0  4.0
+#        B      7.0  8.0
+
+```
+# Пропуски при `unstack`, `melt`, `wide_to_long`, dummy-кодирование, `explode`, `crosstab`, `cut` и `factorize`  
+
+Блок охватывает обработку неполных подгрупп при `unstack()`, перевод широких таблиц в длинные (`melt`, `wide_to_long`), индикаторные признаки (`get_dummies`, `from_dummies`), разворачивание вложенных последовательностей (`explode`), таблицы сопряжённости (`crosstab`), разбивку на интервалы (`cut`) и целочисленное кодирование (`factorize`).
+
+---
+
+## Пропуски при `unstack()`
+
+Если у подгрупп разный набор меток, при `unstack()` образуются пропущенные значения (по умолчанию заполняются значением по умолчанию для типа данных). Параметр `fill_value` задаёт явное значение заполнения.
+
+```python
+import numpy as np
+import pandas as pd
+
+columns = pd.MultiIndex.from_tuples(
+    [("A", "cat"), ("B", "dog"), ("B", "cat"), ("A", "dog")],
+    names=["exp", "animal"],
+)
+index = pd.MultiIndex.from_product(
+    [("bar", "baz", "foo", "qux"), ("one", "two")],
+    names=["first", "second"],
+)
+df = pd.DataFrame(np.arange(32, dtype=float).reshape(8, 4), index=index, columns=columns)
+df3 = df.iloc[[0, 1, 4, 7], [1, 2]]
+
+df3.unstack(fill_value=-1e9)
+
+```
+
+---
+
+## `melt()` и `wide_to_long()`
+
+* **`melt(id_vars=..., value_vars=..., var_name='variable', value_name='value', ignore_index=True)`:** переводит столбцы-измерения в строки с двумя столбцами (`var_name` и `value_name`), сохраняя `id_vars`. По умолчанию индекс игнорируется (`ignore_index=True`); при `ignore_index=False` исходные метки индекса сохраняются и повторяются.
+* **`wide_to_long(df, stubnames, i, j, ...)`:** разворачивает широкие столбцы с общим префиксом (`stubnames`, например `["A", "B"]`) и суффиксом/идентификатором (например, годом) в длинный формат по идентификатору строк `i` и новому имени столбца/уровня `j`.
+
+```python
+cheese = pd.DataFrame(
+    {
+        "first": ["John", "Mary"],
+        "last": ["Doe", "Bo"],
+        "height": [5.5, 6.0],
+        "weight": [130, 150],
+    }
+)
+cheese.melt(id_vars=["first", "last"], var_name="quantity")
+
+dft = pd.DataFrame(
+    {
+        "A1970": ["a", "b", "c"],
+        "A1980": ["d", "e", "f"],
+        "B1970": [2.5, 1.2, 0.7],
+        "B1980": [3.2, 1.3, 0.1],
+        "id": [0, 1, 2],
+    }
+)
+pd.wide_to_long(dft, ["A", "B"], i="id", j="year")
+
+```
+
+---
+
+## `get_dummies()`, `from_dummies()` и `explode()`
+
+* **`pd.get_dummies(data, prefix=..., prefix_sep='_', dummy_na=False, columns=..., drop_first=False, dtype=...)`:** кодирует категориальные/строковые/object столбцы (или указанные в `columns` столбцы любого типа) в индикаторные столбцы. `prefix` и `prefix_sep` задаются строкой, списком по числу столбцов или словарём `{столбец: префикс}`. `drop_first=True` удаляет первую категорию для снижения коллинеарности (столбцы с единственным уровнем при этом опускаются).
+* **`pd.from_dummies(data, sep='_', default_category=None)`:** восстанавливает `Series` категорий из индикаторных столбцов; при кодировании `k - 1` столбцов `default_category` задаёт категорию по умолчанию.
+* **`explode(column=..., ignore_index=False)`:** превращает каждый элемент спископодобного столбца (`Series.explode()` или `DataFrame.explode("col")`) в отдельную строку с дублированием метки индекса исходной строки. Пустые списки в `Series.explode()` заменяются на `NaN`, скаляры сохраняются.
+
+```python
+df_d = pd.DataFrame({"A": ["a", "b", "a"], "B": ["c", "c", "b"], "C": [1, 2, 3]})
+pd.get_dummies(df_d, columns=["A"], prefix={"A": "grp"})
+
+dummies_df = pd.DataFrame({"prefix_a": [0, 1, 0], "prefix_b": [1, 0, 1]})
+pd.from_dummies(dummies_df, sep="_")
+
+df_exp = pd.DataFrame([{"var1": "a,b,c", "var2": 1}, {"var1": "d,e,f", "var2": 2}])
+df_exp.assign(var1=df_exp["var1"].str.split(",")).explode("var1")
+
+```
+
+---
+
+## `crosstab()`, `cut()` и `factorize()`
+
+* **`pd.crosstab(index, columns, values=None, rownames=None, colnames=None, aggfunc=None, margins=False, dropna=True, normalize=False)`:** строит таблицу сопряжённости (по умолчанию — таблицу частот). Поддерживает `Categorical` с `dropna=False` (включая пустые категории), агрегацию `values` через `aggfunc`, нормировку (`normalize=True`, `'index'`, `'columns'`) и итоги `margins=True`.
+* **`pd.cut(x, bins, ...)`:** разбивает непрерывные значения на дискретные интервалы по числу равных интервалов (`bins=int`), списку границ (`bins=[...]`) или `IntervalIndex`.
+* **`pd.factorize(values, ...)`:** кодирует одномерную последовательность в целочисленные метки (`labels`) и массив уникальных значений (`uniques`). Пропуски получают метку `-1`.
+
+```python
+ages = np.array([10, 15, 13, 12, 23, 25, 28, 59, 60])
+pd.cut(ages, bins=[0, 18, 35, 70])
+
+x = pd.Series(["A", "A", np.nan, "B", 3.14, np.inf], dtype=object)
+labels, uniques = pd.factorize(x)
+# labels -> array([ 0,  0, -1,  1,  2,  3])
+# uniques -> Index(['A', 'B', 3.14, inf], dtype='object')
+
+```
+# `pandas.DataFrame.sample`  
+
+Возвращает случайную выборку элементов (`Series` или `DataFrame`) вдоль указанной оси с поддержкой воспроизводимости через `random_state` и взвешенного отбора через `weights`.
+
+```python
+import pandas as pd
+
+df = pd.DataFrame(
+    {
+        "num_legs": [2, 4, 8, 0],
+        "num_wings": [2, 0, 0, 0],
+        "num_specimen_seen": [10, 2, 1, 8],
+    },
+    index=["falcon", "dog", "spider", "fish"],
+)
+
+df["num_legs"].sample(n=3, random_state=1)
+# fish      0
+# spider    8
+# falcon    2
+# Name: num_legs, dtype: int64
+
+```
+
+---
+
+## Параметры `DataFrame.sample`
+
+* `n` (`int`, опционально) — число элементов вдоль оси для выборки. Несовместим с `frac`. По умолчанию равен `1`, если `frac=None`.
+* `frac` (`float`, опционально) — доля элементов вдоль оси (`0.0`..`1.0` без возвращения; при значении больше 1 требуется `replace=True`). Несовместим с `n`.
+* `replace` (`bool`, `False` по умолчанию) — разрешает повторный выбор тех же элементов (`True` — с возвращением, `False` — без возвращения).
+* `weights` (`str` или `ndarray-like`, опционально) — веса вероятности отбора. При `None` вероятности равные. В `DataFrame` при `axis=0` принимает имя столбца; при передаче `Series` выравнивается по индексу (лишние метки индекса игнорируются, отсутствующие получают вес `0`). Веса автоматически нормализуются к сумме `1`; `NaN` в столбце весов приравниваются к `0`, бесконечные значения запрещены. При `replace=False` запрещается условие `(n * max(weights) / sum(weights)) > 1` во избежание смещения выборки.
+* `random_state` (`int`, `array-like`, `BitGenerator`, `RandomState`, `Generator`, опционально) — seed или генератор случайных чисел для воспроизводимости.
+* `axis` (`0` / `'index'`, `1` / `'columns'`, `None`, по умолчанию `None`) — ось выборки; при `None` используется ось по умолчанию для типа данных (для `Series` не используется).
+* `ignore_index` (`bool`, `False` по умолчанию) — при `True` задаёт результирующему индексу метки `0, 1, ..., n - 1`.
+
+---
+
+## Примеры использования
+
+```python
+# Случайная выборка 50% строк с возвращением
+df.sample(frac=0.5, replace=True, random_state=1)
+
+# Увеличение выборки (frac > 1 требует replace=True)
+df.sample(frac=2, replace=True, random_state=1)
+
+# Взвешенная выборка по столбцу DataFrame
+df.sample(n=2, weights="num_specimen_seen", random_state=1)
+#         num_legs  num_wings  num_specimen_seen
+# falcon         2          2                 10
+# fish           0          0                  8
+
+```
+# Настройки и опции (`pandas.options` и API конфигурации)  
+
+`pandas` предоставляет API управления глобальными параметрами отображения, вычислений, ввода-вывода и поведения. Имена опций регистронезависимые и записаны через точку (например, `display.max_rows`).
+
+```python
+import pandas as pd
+
+pd.options.display.max_rows = 999
+pd.get_option("display.max_rows")
+# 999
+
+```
+
+---
+
+## Функции API и работа с регулярными выражениями
+
+* **`pd.options.<раздел>.<параметр>`** — прямой доступ к опциям через атрибуты.
+* **`pd.get_option(pat)` / `pd.set_option(pat, val)**` — получение и изменение значения опции.
+* **`pd.reset_option(pat)`** — сброс одной или нескольких опций к значению по умолчанию.
+* **`pd.describe_option(pat)`** — вывод описания опций, типов, значений по умолчанию и текущих значений (без аргументов выводит все доступные опции).
+* **`pd.option_context(pat1, val1, pat2, val2, ...)`** — контекстный менеджер (`with`), временно меняющий опции только на время выполнения блока кода и возвращающий прежние значения после выхода.
+
+**Сопоставление по шаблону (`re.search`):** функции API принимают шаблон регулярного выражения. Если шаблон совпадает ровно с одним ключом — операция выполняется, если ключей нет или их несколько — выбрасывается `OptionError`. В продакшене и библиотечном коде лучше указывать полное имя опции, чтобы код не сломался при добавлении новых опций с похожим именем.
+
+```python
+with pd.option_context("display.max_rows", 10, "display.precision", 2):
+    # Внутри блока действуют временные настройки
+    pass
+# После выхода из блока настройки возвращаются к исходным
+
+```
+
+---
+
+## Основные группы опций
+
+| Раздел | Назначение | Ключевые опции |
+| --- | --- | --- |
+| `display.*` | Форматирование вывода `Series`/`DataFrame` в консоли и ноутбуках | `max_rows`, `min_rows`, `max_columns`, `max_colwidth`, `width`, `precision`, `chop_threshold`, `show_dimensions`, `large_repr`, `multi_sparse`, `expand_frame_repr`, `max_seq_items`, `max_categories`, `colheader_justify`, `date_dayfirst`, `date_yearfirst`, `encoding`, `memory_usage`, `max_info_rows`, `max_info_columns`, `max_dir_items`, `pprint_nest_depth`, `notebook_repr_html`, `html.border`, `html.table_schema`, `html.use_mathjax`, `unicode.east_asian_width`, `unicode.ambiguous_as_wide` |
+| `compute.*` | Ускорение вычислений за счёт сторонних библиотек | `use_bottleneck`, `use_numba`, `use_numexpr` |
+| `io.*` | Движки и поведение чтения/записи файлов | `parquet.engine`, `sql.engine`, `excel.xlsx.reader` / `writer`, `excel.xls.reader`, `excel.xlsm.reader` / `writer`, `excel.xlsb.reader`, `excel.ods.reader` / `writer`, `hdf.default_format`, `hdf.dropna_table` |
+| `mode.*` | Режимы работы и ограничения выполнения | `max_threads`, `performance_warnings`, `string_storage`, `sim_interactive`; устаревшие/неактивные: `copy_on_write`, `chained_assignment` |
+| `plotting.*` | Графический бэкенд и конвертеры дат/времени | `backend`, `matplotlib.register_converters` |
+| `styler.*` | Рендеринг стилизованных таблиц (`DataFrame.style` — не влияет на обычный текстовый `repr`) | `format.decimal`, `format.precision`, `format.thousands`, `format.na_rep`, `format.formatter`, `format.escape`, `render.repr`, `render.max_rows`, `render.max_columns`, `render.max_elements`, `render.encoding`, `sparse.index`, `sparse.columns`, `html.mathjax`, `latex.environment`, `latex.hrules`, `latex.multicol_align`, `latex.multirow_align` |
+| `future.*` | Флаги переходного поведения / совместимости версий | `infer_freq_returns_offset`, `distinguish_nan_and_na`, `python_scalars`; устаревшие: `infer_string`, `no_silent_downcasting` |
+
+# Управление опциями, автозапуск и частые параметры отображения  
+
+Дополнение к справочнику по опциям `pandas`: сброс по регулярному выражению, автозапуск в IPython, поведение параметров отображения и форматирование чисел/Unicode/Table Schema.
+
+```python
+import pandas as pd
+
+# Сброс сразу всех опций, начинающихся на "display"
+pd.reset_option("^display")
+
+# Временное изменение настроек внутри контекста
+with pd.option_context("display.max_rows", 10, "display.max_columns", 5):
+    print(pd.get_option("display.max_rows"))
+
+```
+
+---
+
+## Управление значениями и автозапуск в IPython
+
+* `pd.reset_option(pat)` — сбрасывает опцию или группу опций по регулярному выражению (например, `pd.reset_option("^display")`).
+* `pd.option_context(...)` — автоматически восстанавливает исходные значения после выхода из блока `with`.
+* `mode.sim_interactive` — отладочный флаг имитации интерактивного режима.
+* **Автозапуск в IPython:** разместите `.py` или `.ipy` скрипт в каталоге старта профиля (например, `$IPYTHONDIR/profile_default/startup`), чтобы импортировать `pandas` и задать нужные опции при запуске сессии.
+
+```python
+# Пример startup-скрипта для IPython
+import pandas as pd
+
+pd.set_option("display.max_rows", 999)
+pd.set_option("display.precision", 5)
+
+```
+
+---
+
+## Популярные опции отображения, чисел, Unicode и Table Schema
+
+* **Строки и столбцы:** `display.max_rows` и `display.max_columns` задают порог усечения (заменяется на `...`). Когда строк больше `display.max_rows`, `display.min_rows` определяет число показываемых строк в усечённом выводе.
+* **Перенос и режим усечения:** `display.expand_frame_repr` разрешает перенос широких таблиц на несколько строк/страниц; `display.large_repr` переключает вывод при превышении порогов между `'truncate'` (таблица с `...`) и `'info'` (сводка формата `df.info()`).
+* **Ширина столбцов и лимиты `info()`:** `display.max_colwidth` обрезает длинные значения с `...` (с заданной длины или больше); `display.max_info_columns` и `display.max_info_rows` ограничивают вывод и подсчёт непустых значений в `df.info()` (переопределяется аргументом `show_counts=True` в `df.info()`).
+* **Числа и заголовки:** `display.precision` задаёт число знаков после запятой для вывода (для округления самого `DataFrame` используется `.round()`); `display.chop_threshold` отображает числа с модулем меньше порога как `0` только при выводе, не меняя хранимые значения; `display.colheader_justify` задаёт выравнивание заголовков (`'right'` или `'left'`).
+* **Unicode и `Table Schema`:** `display.unicode.east_asian_width=True` выравнивает символы восточноазиатской ширины и многие эмодзи (замедляет печать, включать только при необходимости); `display.unicode.ambiguous_as_wide=True` трактует символы «неоднозначной» ширины как двойные (работает только при включённом `display.unicode.east_asian_width`); `display.html.table_schema=True` включает публикацию `Table Schema` (сериализуется и публикуется только с учётом `display.max_rows`).
+
+```python
+import numpy as np
+
+# Порог отображения малых чисел как 0 без изменения данных
+s = pd.Series(np.linspace(-1.0, 1.0, 5))
+with pd.option_context("display.chop_threshold", 0.5, "display.precision", 2):
+    print(s)
+
+```
+# `numpy.random.seed`  
+
+Переинициализирует глобальный экземпляр-одиночку `RandomState` в `numpy.random` заданным начальным значением (`seed`). Относится к устаревшему API (`legacy`) для совместимости со старым кодом.
+
+```python
+import numpy as np
+
+# Устаревший способ через глобальный RandomState
+np.random.seed(42)
+
+# Рекомендуемый способ через изолированный Generator
+rng = np.random.default_rng(42)
+
+```
+
+---
+
+## Параметры и поведение
+
+* `seed` (`None` по умолчанию) — начальное значение (seed) для переинициализации внутреннего генератора глобального `RandomState`.
+* **Назначение:** обеспечивает воспроизводимость псевдослучайных последовательностей при вызове функций напрямую из `np.random` (например, `np.random.rand()`, `np.random.choice()`).
+
+---
+
+## Рекомендации по использованию
+
+* **Предпочтительный подход:** вместо глобального состояния и `np.random.seed()` используйте отдельный объект `Generator`, созданный через `np.random.default_rng(seed)`. Это изолирует генератор от остального кода и модулей, которые также могут трогать `np.random`.
+* **Когда оставлять `np.random.seed()`:** только при поддержке унаследованного кода, где уже используются функции уровня модуля `numpy.random.*` или глобальный `RandomState`.
+
+# `numpy.random.randint`  
+
+Возвращает случайные целые числа из дискретного равномерного распределения в полуоткрытом интервале от `low` (включительно) до `high` (исключительно). Если `high=None`, диапазон задаётся как от `0` (включительно) до `low` (исключительно). В новом коде рекомендуется использовать метод `.integers()` у экземпляра `Generator`.
+
+```python
+import numpy as np
+
+# Устаревший вызов через legacy-API
+np.random.randint(2, size=10)
+# array([1, 0, 0, 0, 1, 1, 0, 0, 1, 0])
+
+# Рекомендуемый аналог через Generator
+rng = np.random.default_rng()
+rng.integers(2, size=10)
+
+```
+
+---
+
+## Параметры и особенности `dtype`
+
+* `low` (`int` или массив целых чисел) — нижняя граница диапазона (включительно). При `high=None` выступает верхней границей (исключительно), а нижняя граница равна `0`.
+* `high` (`int` или массив целых чисел, опционально) — верхняя граница диапазона (исключительно). При передаче массива должен содержать целочисленные значения; поддерживает broadcasting вместе с `low`.
+* `size` (`int` или кортеж `int`, опционально) — форма выходного массива. При `None` возвращает одно число.
+* `dtype` (`dtype`, опционально) — тип данных результата с родным порядком байт. По умолчанию соответствует C-типу `long` (32-битный на Windows и 32-битных платформах, 64-битный на 64-битных платформах — в отличие от стандартного `np.intp`, который с NumPy 2.0 является 64-битным на 64-битных платформах).
+
+---
+
+## Примеры: формы, границы и broadcasting
+
+```python
+# Двумерный массив 2x4 со значениями от 0 до 4 включительно
+np.random.randint(5, size=(2, 4))
+
+# Разные верхние границы для элементов массива
+np.random.randint(1, [3, 5, 10])
+
+# Разные нижние границы для элементов массива
+np.random.randint([1, 5, 7], 10)
+
+# Broadcasting границ в массив 2x4 с типом uint8
+np.random.randint([1, 3, 5, 7], [[10], [20]], dtype=np.uint8)
+# array([[ 8,  6,  9,  7],
+#        [ 1, 16,  9, 12]], dtype=uint8)
+
+```
+# `numpy.random.default_rng` и класс `Generator`  
+
+`Generator` — современный генератор псевдослучайных чисел в NumPy, заменяющий устаревший `RandomState`. Он разделяет управление состоянием и генерацию битов (`BitGenerator`, по умолчанию `PCG64`) и преобразование битов в числа нужного распределения. Рекомендуемый конструктор — `np.random.default_rng(seed=None)`.
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(seed=42)
+# Generator(PCG64)
+
+rng.random((2, 2))
+rng.integers(low=0, high=10, size=3)
+
+```
+
+---
+
+## Конструирование, сидирование и гарантии совместимости
+
+* **`np.random.default_rng(seed=None)`:** создаёт `Generator` с `PCG64`. При `seed=None` берёт свежую энтропию из ОС; целые числа или последовательности целых передаются в `SeedSequence`; можно также передать готовый `SeedSequence`, `BitGenerator`, `Generator` (возвращается без изменений) или `RandomState` (приводится к `Generator`). Не хранит глобальный экземпляр.
+* **`Generator(bit_generator)`:** принимает экземпляр `BitGenerator` (например, `PCG64()` или `MT19937()`). Большинство методов поддерживают `size` (`None` — скаляр, `int` — 1D-массив, `tuple` — массив заданной формы).
+* **Состояние и параллелизм:** свойство `rng.bit_generator` возвращает базовый `BitGenerator`, а `rng.spawn(n_children)` создаёт `n_children` независимых дочерних генераторов.
+* **Отсутствие гарантий обратной совместимости потока:** при улучшении алгоритмов битовый поток и сгенерированные последовательности могут меняться между версиями NumPy.
+
+---
+
+## Базовые методы и перестановки (`shuffle`, `permutation`, `permuted`)
+
+* **Базовая генерация:** `integers(low, high=None, size=None, dtype=int, endpoint=False)` (при `endpoint=True` верхняя граница включается), `random(size=None, dtype=np.float64, out=None)` (в `[0.0, 1.0)`), `choice(a, size=None, replace=True, p=None, axis=0, shuffle=True)`, `bytes(length)`.
+
+| Метод | Копия или на месте (`in-place`) | Поведение по `axis` |
+| --- | --- | --- |
+| `shuffle(x, axis=0)` | На месте (`in-place`), работает и с не-NumPy последовательностями (например, списками) | Как 1D вдоль `axis` (переставляет строки при `axis=0`, столбцы целиком при `axis=1`) |
+| `permutation(x, axis=0)` | Возвращает копию (или переставляет диапазон `0..x-1` при `int x`) | Как 1D вдоль `axis` (переставляет строки или столбцы целиком) |
+| `permuted(x, axis=None, out=None)` | Копия по умолчанию; на месте при `out=x` (возвращает `out`) | Независимо по каждому срезу вдоль `axis` (аналогично `np.sort`) |
+
+```python
+rng = np.random.default_rng(0)
+x = np.arange(15).reshape(3, 5)
+
+# Перестановка столбцов целиком (копия)
+rng.permutation(x, axis=1)
+
+# Независимое перемешивание элементов внутри каждой строки на месте
+y = rng.permuted(x, axis=1, out=x)
+assert y is x
+
+# Перемещение списка на месте
+items = ["A", "B", "C", "D"]
+rng.shuffle(items)
+
+```
+
+---
+
+## Распределения вероятностей в `Generator`
+
+`Generator` предоставляет широкий набор методов для выборок из распределений:
+
+* **Непрерывные и базовые:** `beta`, `chisquare`, `exponential`, `f`, `gamma`, `gumbel`, `laplace`, `logistic`, `lognormal`, `normal`, `pareto`, `power`, `rayleigh`, `standard_cauchy`, `standard_exponential`, `standard_gamma`, `standard_normal`, `standard_t`, `triangular`, `uniform`, `vonmises`, `wald`, `weibull`.
+* **Дискретные и многомерные:** `binomial`, `dirichlet`, `geometric`, `hypergeometric`, `logseries`, `multinomial`, `multivariate_hypergeometric`, `multivariate_normal`, `negative_binomial`, `noncentral_chisquare`, `noncentral_f`, `poisson`, `zipf`.
